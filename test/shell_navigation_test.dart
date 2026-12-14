@@ -25,12 +25,27 @@ Widget _app({PlayerController? player, SettingsController? settings}) =>
     );
 
 Future<void> _open(WidgetTester tester, {PlayerController? player, SettingsController? settings}) async {
+  // A tall phone (390 x 2667 logical). The default 800x600 surface leaves
+  // home shelves and settings rows below the fold, and lazy lists never build
+  // rows that are off screen, so the finders would match nothing.
+  tester.view.physicalSize = const Size(1170, 8000);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
   await tester.pumpWidget(_app(player: player, settings: settings));
   await tester.pumpAndSettle();
 }
 
 Future<void> _tapLabel(WidgetTester tester, String label) async {
   await tester.tap(find.bySemanticsLabel(label).first);
+  await tester.pumpAndSettle();
+}
+
+/// Scroll a built widget into view before tapping it.
+Future<void> _tapText(WidgetTester tester, String text) async {
+  final target = find.text(text).first;
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
   await tester.pumpAndSettle();
 }
 
@@ -45,8 +60,8 @@ void main() {
       (tester) async {
     await _open(tester);
 
-    // Home is first.
-    expect(find.text('Back in rotation'), findsOneWidget);
+    // Home is first; its shelves are built on the tall test surface.
+    expect(find.text('Back in rotation'), findsWidgets);
 
     for (final (label, marker) in [
       ('Search', 'Song, artist or album'),
@@ -67,8 +82,7 @@ void main() {
     await _open(tester);
     await _tapLabel(tester, 'Settings');
 
-    await tester.tap(find.text('Sources'));
-    await tester.pumpAndSettle();
+    await _tapText(tester, 'Sources');
     expect(tester.takeException(), isNull);
     expect(find.text('YouTube Music'), findsOneWidget);
 
@@ -96,8 +110,7 @@ void main() {
     await _open(tester, player: player);
     await _tapLabel(tester, 'Settings');
 
-    await tester.tap(find.text('Play queue'));
-    await tester.pumpAndSettle();
+    await _tapText(tester, 'Play queue');
 
     expect(tester.takeException(), isNull);
     expect(find.text('Play queue'), findsWidgets);
