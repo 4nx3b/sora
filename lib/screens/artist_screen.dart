@@ -131,21 +131,23 @@ class ArtistScreen extends StatelessWidget {
                     style: theme.type.kicker.copyWith(color: c.text3),
                   ),
                   const SizedBox(height: Space.x4),
-                  SizedBox(
-                    height: posterCardHeight(context, width: 150),
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: releases.length,
-                      separatorBuilder: (_, __) =>
-                          const SizedBox(width: Space.x4),
-                      itemBuilder: (context, i) => SizedBox(
-                        width: 150,
-                        child: PosterCard.album(
-                          releases[i],
-                          onTap: () =>
-                              showAlbumDetail(context, releases[i], player),
-                        ),
-                      ),
+                  // Natural height: a fixed shelf height clipped the cards.
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (var i = 0; i < releases.length; i++) ...[
+                          if (i > 0) const SizedBox(width: Space.x4),
+                          SizedBox(
+                            width: 150,
+                            child: PosterCard.album(
+                              releases[i],
+                              onTap: () => showAlbumDetail(context, releases[i], player),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ],

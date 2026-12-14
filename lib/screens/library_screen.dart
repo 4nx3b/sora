@@ -26,6 +26,11 @@ class LibraryScreen extends StatelessWidget {
     final theme = SoraTheme.of(context);
     final c = theme.colors;
     final gutter = Space.gutter(MediaQuery.sizeOf(context).width);
+    final columns = gridColumnCount(
+      MediaQuery.sizeOf(context).width - gutter * 2,
+      maxExtent: 180,
+      spacing: Space.x4,
+    );
     final downloaded =
         catalogue.recentlyPlayed.where((t) => t.downloaded).toList();
 
@@ -50,30 +55,31 @@ class LibraryScreen extends StatelessWidget {
           ),
           SliverPadding(
             padding: EdgeInsets.fromLTRB(gutter, Space.x4, gutter, Space.x9),
-            sliver: SliverGrid(
-              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 180,
-                mainAxisSpacing: Space.x6,
-                crossAxisSpacing: Space.x4,
-                // Measured poster + caption height, so no tile ever overflows.
-                mainAxisExtent: posterCardHeight(
-                  context,
-                  width: gridTileWidth(
-                    MediaQuery.sizeOf(context).width - gutter * 2,
-                    maxExtent: 180,
-                    spacing: Space.x4,
-                  ),
-                ),
-              ),
-              delegate: SliverChildBuilderDelegate(
-                (context, i) {
-                  final album = catalogue.albums[i];
-                  return PosterCard.album(
-                    album,
-                    onTap: () => showAlbumDetail(context, album, player),
-                  );
-                },
-                childCount: catalogue.albums.length,
+            // Rows of cards at their natural height, not a grid with a fixed
+            // tile extent: a fixed extent clipped the card whenever the art or
+            // caption was taller than the guess.
+            sliver: SliverList.separated(
+              itemCount: (catalogue.albums.length / columns).ceil(),
+              separatorBuilder: (_, __) => const SizedBox(height: Space.x6),
+              itemBuilder: (context, row) => Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var col = 0; col < columns; col++) ...[
+                    if (col > 0) const SizedBox(width: Space.x4),
+                    Expanded(
+                      child: row * columns + col < catalogue.albums.length
+                          ? PosterCard.album(
+                              catalogue.albums[row * columns + col],
+                              onTap: () => showAlbumDetail(
+                                context,
+                                catalogue.albums[row * columns + col],
+                                player,
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ],
               ),
             ),
           ),

@@ -344,3 +344,8 @@ class _ShelfButton extends StatelessWidget {
     );
   }
 }
+
+/// Columns for a card grid with a maximum tile width, matching
+/// SliverGridDelegateWithMaxCrossAxisExtent.
+int gridColumnCount(double available, {required double maxExtent, required double spacing}) =>
+    ((available + spacing) / (maxExtent + spacing)).ceil().clamp(1, 99);
