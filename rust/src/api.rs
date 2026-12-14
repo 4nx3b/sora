@@ -12,7 +12,7 @@
 use crate::cache::ByteCache;
 use crate::lyrics::{parse_lrc, Lyrics};
 use crate::models::{format_duration, PlayerSnapshot, RepeatMode, Track};
-use crate::providers::{InnerTube, ProviderKind, ProviderRegistry};
+use crate::providers::{InnerTube, ProviderKind, ProviderRegistry, ProviderRequest};
 use crate::queue::Queue;
 use crate::ranking::rank;
 use crate::stream::{buffer_target_ms, plan_chunks, select_format, AudioFormat, Quality};
@@ -248,6 +248,59 @@ pub fn set_offline(offline: bool) {
     engine().lock().innertube.offline = offline;
 }
 
+// ── network ──────────────────────────────────────────────────────────────
+//
+// Rust builds every request and parses every response; Dart only moves bytes
+// with the platform client (system proxy, connection pool, certificates).
+
+/// One header, flat so it crosses the bridge without tuple support.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HttpHeader {
+    pub name: String,
+    pub value: String,
+}
+
+/// A complete request for the platform HTTP client to send.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HttpRequest {
+    pub method: String,
+    pub url: String,
+    pub headers: Vec<HttpHeader>,
+    pub body: Option<String>,
+}
+
+impl From<ProviderRequest> for HttpRequest {
+    fn from(r: ProviderRequest) -> Self {
+        Self {
+            method: r.method.to_string(),
+            url: r.url,
+            headers: r
+                .headers
+                .into_iter()
+                .map(|(name, value)| HttpHeader { name, value })
+                .collect(),
+            body: r.body,
+        }
+    }
+}
+
+/// The full InnerTube search call. `None` when offline.
+pub fn search_http_request(query: String) -> Option<HttpRequest> {
+    engine().lock().innertube.search(&query).ok().map(Into::into)
+}
+
+/// The InnerTube player call for a native video id (without the `innertube:` prefix).
+pub fn player_http_request(video_id: String) -> Option<HttpRequest> {
+    engine().lock().innertube.player(&video_id).ok().map(Into::into)
+}
+
+/// Parse a player response and pick the format for the current quality.
+pub fn resolve_stream(body: String) -> Option<AudioFormat> {
+    let e = engine().lock();
+    let formats = e.innertube.parse_player(&body).ok()?;
+    select_format(&formats, e.quality).cloned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -306,5 +359,29 @@ mod tests {
         assert!(l.synced);
         assert_eq!(active_lyric_line(5_000), None);
         assert_eq!(active_lyric_line(25_000), Some(1));
+    }
+}
+
+#[cfg(test)]
+mod network_tests {
+    use super::*;
+
+    #[test]
+    fn search_requests_carry_method_headers_and_body() {
+        let r: HttpRequest = InnerTube::default().search("harbour").unwrap().into();
+        assert_eq!(r.method, "POST");
+        assert!(r.url.ends_with("/youtubei/v1/search"));
+        assert!(r.headers.iter().any(|h| h.name == "Origin"));
+        let body: serde_json::Value = serde_json::from_str(r.body.as_deref().unwrap()).unwrap();
+        assert_eq!(body["query"], "harbour");
+        assert!(body["context"]["client"].is_object(), "context stays nested");
+    }
+
+    #[test]
+    fn player_requests_name_the_video() {
+        let r: HttpRequest = InnerTube::default().player("abc123").unwrap().into();
+        assert!(r.url.ends_with("/youtubei/v1/player"));
+        let body: serde_json::Value = serde_json::from_str(r.body.as_deref().unwrap()).unwrap();
+        assert_eq!(body["videoId"], "abc123");
     }
 }

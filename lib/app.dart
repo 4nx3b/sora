@@ -6,7 +6,9 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import 'audio/audio_sink.dart';
 import 'data/sample_catalogue.dart' as catalogue;
+import 'net/provider_client.dart';
 import 'design/frost.dart';
 import 'design/theme.dart';
 import 'design/tokens.dart';
@@ -25,7 +27,10 @@ class SoraApp extends StatefulWidget {
 }
 
 class _SoraAppState extends State<SoraApp> {
-  final PlayerController _player = PlayerController();
+  final PlayerController _player = PlayerController(
+    sink: JustAudioSink(),
+    client: ProviderClient(),
+  );
   ThemeMode _mode = ThemeMode.light;
   int _tab = 0;
 

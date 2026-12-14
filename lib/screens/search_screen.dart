@@ -16,6 +16,7 @@ import '../data/sample_catalogue.dart' as catalogue;
 import '../design/motion.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
+import '../net/provider_client.dart';
 import '../state/player_state.dart';
 import '../ui/icons.dart';
 import '../ui/track_row.dart';
@@ -33,6 +34,7 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   final _field = TextEditingController();
   final _focus = FocusNode();
+  final _client = ProviderClient();
   Timer? _debounce;
   List<Track>? _results;
   bool _loading = false;
@@ -40,6 +42,7 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _client.close();
     _field.dispose();
     _focus.dispose();
     super.dispose();
@@ -60,13 +63,17 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Future<void> _run(String query) async {
-    // Ranking and dedupe happen in Rust. Until a provider is configured the
-    // only catalogue is the placeholder set, so that is what is ranked.
-    final ranked = await SoraCore.instance.rankTracks(
-      query,
-      [catalogue.featured, ...catalogue.recentlyPlayed],
-    );
-    if (!mounted) return;
+    // Remote first: Rust builds the request and parses and ranks the reply.
+    // Offline, or without the native core, the local set is ranked instead.
+    final remote = await _client.search(query);
+    final ranked = (remote != null && remote.isNotEmpty)
+        ? remote
+        : await SoraCore.instance.rankTracks(
+            query,
+            [catalogue.featured, ...catalogue.recentlyPlayed],
+          );
+    // A slower reply for an older query must not overwrite a newer one.
+    if (!mounted || query != _field.text) return;
     setState(() {
       _results = ranked;
       _loading = false;

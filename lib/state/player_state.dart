@@ -7,20 +7,40 @@
 /// The position ticker runs at 4Hz, not per frame. The seek bar interpolates
 /// between ticks from its own animation, so it looks smooth at a sixteenth of
 /// the bridge traffic.
+///
+/// With an [AudioSink] and a [ProviderClient] the controller also drives real
+/// output: it resolves the current track to a stream (Rust picks the format)
+/// or a local file, and reports the sink's position back to Rust. Without them
+/// (tests, UI work) it is state only.
 library;
 
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../audio/audio_sink.dart';
 import '../bridge/models.dart';
 import '../bridge/sora_core.dart';
+import '../net/provider_client.dart';
 
 class PlayerController extends ChangeNotifier {
-  PlayerController({SoraCore? core}) : _core = core ?? SoraCore.instance;
+  PlayerController({SoraCore? core, AudioSink? sink, ProviderClient? client})
+      : _core = core ?? SoraCore.instance,
+        _sink = sink,
+        _client = client {
+    _positionSub = sink?.position.listen((p) {
+      _core.setPosition(p.inMilliseconds);
+    });
+  }
 
   final SoraCore _core;
+  final AudioSink? _sink;
+  final ProviderClient? _client;
+  StreamSubscription<Duration>? _positionSub;
   Timer? _ticker;
+
+  /// Which track the sink currently holds, so resume doesn't reload.
+  String? _loadedId;
 
   PlayerSnapshot _snapshot = PlayerSnapshot.empty;
   PlayerSnapshot get snapshot => _snapshot;
@@ -33,27 +53,34 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> load(List<Track> tracks, {int startIndex = 0}) async {
     await _core.setQueue(tracks, startIndex);
+    _loadedId = null;
     await _refresh();
+    if (_snapshot.playing) await _driveSink(true);
   }
 
   Future<void> togglePlay() async {
-    await _core.setPlaying(!_snapshot.playing);
+    final play = !_snapshot.playing;
+    await _core.setPlaying(play);
     await _refresh();
+    await _driveSink(play);
     _syncTicker();
   }
 
   Future<void> next() async {
     await _core.skipNext();
     await _refresh();
+    if (_snapshot.playing) await _driveSink(true);
   }
 
   Future<void> previous() async {
     await _core.skipPrevious();
     await _refresh();
+    if (_snapshot.playing) await _driveSink(true);
   }
 
   Future<void> seekTo(int positionMs) async {
     await _core.setPosition(positionMs);
+    await _sink?.seek(Duration(milliseconds: positionMs));
     await _refresh();
   }
 
@@ -86,6 +113,39 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _driveSink(bool play) async {
+    final sink = _sink;
+    if (sink == null) return;
+    if (!play) {
+      await sink.pause();
+      return;
+    }
+    final track = _snapshot.current;
+    if (track == null) return;
+    if (_loadedId == track.id) {
+      await sink.resume();
+      return;
+    }
+    final uri = await _sourceFor(track);
+    if (uri == null) {
+      // Nothing playable: say so through state instead of pretending to play.
+      await _core.setPlaying(false);
+      await _refresh();
+      _syncTicker();
+      return;
+    }
+    _loadedId = track.id;
+    await sink.play(uri);
+  }
+
+  Future<Uri?> _sourceFor(Track track) async {
+    final local = track.localPath;
+    if (local != null) return Uri.file(local);
+    final format = await _client?.resolve(track);
+    final url = format?.url;
+    return url == null ? null : Uri.tryParse(url);
+  }
+
   Future<void> _refresh() async {
     final s = await _core.playerSnapshot();
     // Only notify when something actually changed: a 4Hz tick on a paused
@@ -107,8 +167,8 @@ class PlayerController extends ChangeNotifier {
     _ticker?.cancel();
     if (!_snapshot.playing) return;
     _ticker = Timer.periodic(const Duration(milliseconds: 250), (_) async {
-      // The real build advances the position from the audio backend; the
-      // snapshot is the single source the UI reads either way.
+      // The sink reports position into Rust; the snapshot is the single
+      // source the UI reads either way.
       await _refresh();
     });
   }
@@ -116,6 +176,9 @@ class PlayerController extends ChangeNotifier {
   @override
   void dispose() {
     _ticker?.cancel();
+    _positionSub?.cancel();
+    _sink?.dispose();
+    _client?.close();
     super.dispose();
   }
 }

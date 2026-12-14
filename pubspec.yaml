@@ -18,6 +18,8 @@ dependencies:
   # Published as part of the cargokit toolchain.
   ffi: ^2.1.3
   path_provider: ^2.1.4
+  # Sends the requests Rust builds (rust/src/api.rs network section).
+  http: ^1.2.2
   # Audio output and the OS media session. The decode/stream planning is Rust's;
   # this is the platform sink and the notification/lockscreen controls.
   just_audio: ^0.9.40

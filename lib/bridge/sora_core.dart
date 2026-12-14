@@ -58,6 +58,11 @@ abstract class SoraCore {
 
   Future<String> timecode(int ms);
   Future<void> setOffline(bool offline);
+
+  // network: Rust builds requests and parses responses; Dart moves bytes.
+  Future<CoreRequest?> searchHttpRequest(String query);
+  Future<CoreRequest?> playerHttpRequest(String videoId);
+  Future<AudioFormat?> resolveStream(String body);
 }
 
 /// Used before the native library is wired up, and in widget tests. Keeps the
@@ -215,4 +220,14 @@ class _FallbackCore implements SoraCore {
 
   @override
   Future<void> setOffline(bool offline) async {}
+
+  // No native library: no provider, so the UI falls back to local data.
+  @override
+  Future<CoreRequest?> searchHttpRequest(String query) async => null;
+
+  @override
+  Future<CoreRequest?> playerHttpRequest(String videoId) async => null;
+
+  @override
+  Future<AudioFormat?> resolveStream(String body) async => null;
 }

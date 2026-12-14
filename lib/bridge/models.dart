@@ -197,3 +197,44 @@ String formatDuration(int ms) {
   if (h > 0) return '$h:${m.toString().padLeft(2, '0')}:$ss';
   return '$m:$ss';
 }
+
+/// One request header (mirrors `HttpHeader` in rust/src/api.rs).
+class CoreHeader {
+  const CoreHeader({required this.name, required this.value});
+
+  final String name;
+  final String value;
+}
+
+/// A complete request built by Rust for the platform HTTP client to send
+/// (mirrors `HttpRequest` in rust/src/api.rs).
+class CoreRequest {
+  const CoreRequest({
+    required this.method,
+    required this.url,
+    required this.headers,
+    this.body,
+  });
+
+  final String method;
+  final String url;
+  final List<CoreHeader> headers;
+  final String? body;
+}
+
+/// A playable audio stream chosen by Rust (mirrors `AudioFormat`).
+class AudioFormat {
+  const AudioFormat({
+    required this.itag,
+    required this.mime,
+    required this.bitrateBps,
+    this.contentLength,
+    this.url,
+  });
+
+  final int itag;
+  final String mime;
+  final int bitrateBps;
+  final int? contentLength;
+  final String? url;
+}

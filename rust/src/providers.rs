@@ -9,6 +9,7 @@
 //! easy to get wrong — are tested without touching the network.
 
 use crate::models::Track;
+use crate::stream::AudioFormat;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -154,6 +155,45 @@ impl InnerTube {
         collect_renderers(&root, &mut out);
         Ok(out)
     }
+
+    /// Pull the audio formats out of a `player` response. A response that is not
+    /// playable (region lock, age gate, removed) is an error, not an empty list,
+    /// so the UI can say why instead of spinning.
+    pub fn parse_player(&self, json: &str) -> Result<Vec<AudioFormat>, ProviderError> {
+        let root: serde_json::Value =
+            serde_json::from_str(json).map_err(|e| ProviderError::Malformed(e.to_string()))?;
+        let status = root
+            .get("playabilityStatus")
+            .and_then(|s| s.get("status"))
+            .and_then(|s| s.as_str())
+            .unwrap_or("OK");
+        if status != "OK" {
+            return Err(ProviderError::Malformed(format!("not playable: {status}")));
+        }
+        Ok(root
+            .get("streamingData")
+            .and_then(|s| s.get("adaptiveFormats"))
+            .and_then(|f| f.as_array())
+            .map(|a| a.iter().filter_map(format_from_json).collect())
+            .unwrap_or_default())
+    }
+}
+
+fn format_from_json(f: &serde_json::Value) -> Option<AudioFormat> {
+    Some(AudioFormat {
+        itag: f.get("itag")?.as_u64()? as u32,
+        mime: f.get("mimeType")?.as_str()?.to_string(),
+        bitrate_bps: f
+            .get("averageBitrate")
+            .or_else(|| f.get("bitrate"))
+            .and_then(|b| b.as_u64())
+            .unwrap_or(0) as u32,
+        // InnerTube sends contentLength as a string.
+        content_length: f
+            .get("contentLength")
+            .and_then(|c| c.as_str().and_then(|s| s.parse().ok()).or_else(|| c.as_u64())),
+        url: f.get("url").and_then(|u| u.as_str()).map(str::to_string),
+    })
 }
 
 fn collect_renderers(v: &serde_json::Value, out: &mut Vec<Track>) {
@@ -386,5 +426,48 @@ mod tests {
         assert!(!r.is_enabled(ProviderKind::InnerTube));
         r.toggle(ProviderKind::Navidrome, true);
         assert!(r.is_enabled(ProviderKind::Navidrome));
+    }
+}
+
+#[cfg(test)]
+mod player_tests {
+    use super::*;
+    use crate::stream::{select_format, Quality};
+
+    const PLAYER: &str = r#"{
+      "playabilityStatus": {"status": "OK"},
+      "streamingData": {"adaptiveFormats": [
+        {"itag": 137, "mimeType": "video/mp4; codecs=\"avc1\"", "bitrate": 4000000, "url": "https://v/137"},
+        {"itag": 140, "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 130000, "averageBitrate": 129000, "contentLength": "3456789", "url": "https://v/140"},
+        {"itag": 251, "mimeType": "audio/webm; codecs=\"opus\"", "bitrate": 150000, "averageBitrate": 140000, "contentLength": "3100000", "url": "https://v/251"},
+        {"itag": 249, "mimeType": "audio/webm; codecs=\"opus\"", "bitrate": 56000, "url": "https://v/249"}
+      ]}
+    }"#;
+
+    #[test]
+    fn player_formats_are_parsed_with_lengths() {
+        let f = InnerTube::default().parse_player(PLAYER).unwrap();
+        assert_eq!(f.len(), 4);
+        let opus = f.iter().find(|x| x.itag == 251).unwrap();
+        assert_eq!(opus.bitrate_bps, 140_000, "averageBitrate wins over peak bitrate");
+        assert_eq!(opus.content_length, Some(3_100_000));
+    }
+
+    #[test]
+    fn parsed_formats_feed_format_selection() {
+        let f = InnerTube::default().parse_player(PLAYER).unwrap();
+        assert_eq!(select_format(&f, Quality::Normal).unwrap().itag, 251);
+        assert_eq!(select_format(&f, Quality::Low).unwrap().itag, 249);
+    }
+
+    #[test]
+    fn unplayable_responses_are_errors() {
+        let body = r#"{"playabilityStatus": {"status": "LOGIN_REQUIRED"}}"#;
+        assert!(InnerTube::default().parse_player(body).is_err());
+    }
+
+    #[test]
+    fn malformed_player_json_is_an_error() {
+        assert!(InnerTube::default().parse_player("not json").is_err());
     }
 }
