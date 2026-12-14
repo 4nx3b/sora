@@ -19,6 +19,8 @@ import '../design/theme.dart';
 import '../design/tokens.dart';
 import '../net/provider_client.dart';
 import '../state/player_state.dart';
+import '../ui/controls.dart';
+import 'queue_move_button.dart';
 import '../ui/icons.dart';
 import '../ui/track_row.dart';
 import 'detail_sheet.dart';
@@ -39,6 +41,56 @@ class _SearchScreenState extends State<SearchScreen> {
   Timer? _debounce;
   List<Track>? _results;
   bool _loading = false;
+  List<String> _recent = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRecent();
+  }
+
+  Future<void> _loadRecent() async {
+    final r = await SoraCore.instance.recentSearches();
+    if (mounted) setState(() => _recent = r);
+  }
+
+  /// Saved when a result is played or opened, not on every keystroke.
+  void _remember() {
+    final q = _field.text.trim();
+    if (q.isEmpty) return;
+    unawaited(SoraCore.instance.rememberSearch(q).then((_) => _loadRecent()));
+  }
+
+  void _useRecent(String q) {
+    _field.text = q;
+    _onChanged(q);
+  }
+
+  Future<void> _forget(String q) async {
+    await SoraCore.instance.forgetSearch(q);
+    await _loadRecent();
+  }
+
+  Widget _recentList(double gutter) => ListView(
+        padding: EdgeInsets.fromLTRB(gutter, 0, gutter, kBottomInset),
+        children: [
+          SettingGroup(
+            title: 'Recent searches',
+            children: [
+              for (final q in _recent)
+                SettingRow(
+                  label: q,
+                  onTap: () => _useRecent(q),
+                  trailing: QueueMoveButton(
+                    icon: SoraIcons.close,
+                    label: 'Remove $q from recent searches',
+                    onPressed: () => _forget(q),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      );
 
   @override
   void dispose() {
@@ -138,6 +190,9 @@ class _SearchScreenState extends State<SearchScreen> {
     }
 
     final results = _results;
+    if (results == null && _recent.isNotEmpty) {
+      return _recentList(gutter);
+    }
     if (results == null) {
       return Padding(
         padding: EdgeInsets.symmetric(horizontal: gutter),
@@ -165,8 +220,14 @@ class _SearchScreenState extends State<SearchScreen> {
       itemBuilder: (context, i) => TrackRow(
         track: results[i],
         index: i,
-        onPlay: () => widget.player.load(results, startIndex: i),
-        onOpen: () => showTrackDetail(context, results[i], widget.player),
+        onPlay: () {
+          _remember();
+          widget.player.load(results, startIndex: i);
+        },
+        onOpen: () {
+          _remember();
+          showTrackDetail(context, results[i], widget.player);
+        },
       ),
     );
   }
