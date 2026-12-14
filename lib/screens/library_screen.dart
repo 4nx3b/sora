@@ -56,7 +56,14 @@ class LibraryScreen extends StatelessWidget {
                 mainAxisSpacing: Space.x6,
                 crossAxisSpacing: Space.x4,
                 // Measured poster + caption height, so no tile ever overflows.
-                mainAxisExtent: posterCardHeight(context),
+                mainAxisExtent: posterCardHeight(
+                  context,
+                  width: gridTileWidth(
+                    MediaQuery.sizeOf(context).width - gutter * 2,
+                    maxExtent: 180,
+                    spacing: Space.x4,
+                  ),
+                ),
               ),
               delegate: SliverChildBuilderDelegate(
                 (context, i) {

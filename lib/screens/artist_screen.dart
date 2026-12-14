@@ -132,7 +132,7 @@ class ArtistScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: Space.x4),
                   SizedBox(
-                    height: posterCardHeight(context),
+                    height: posterCardHeight(context, width: 150),
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: releases.length,
