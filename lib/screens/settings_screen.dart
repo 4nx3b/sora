@@ -18,6 +18,7 @@ import '../ui/controls.dart';
 import '../ui/icons.dart';
 import '../ui/icons_extra.dart';
 import 'queue_screen.dart';
+import 'session_screens.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.settings, required this.player});
@@ -126,6 +127,21 @@ class SettingsScreen extends StatelessWidget {
                 description: 'Reorder or clear what is coming next.',
                 onTap: () => Navigator.of(context).push(
                   _route((_) => QueueScreen(player: player)),
+                ),
+              ),
+              SettingRow(
+                icon: SoraIconsExtra.history,
+                label: 'History',
+                description: 'What you have played, newest first.',
+                onTap: () => Navigator.of(context).push(
+                  _route((_) => HistoryScreen(player: player)),
+                ),
+              ),
+              SettingRow(
+                label: 'Sleep timer and speed',
+                description: 'Stop after a while; change tempo or pitch.',
+                onTap: () => Navigator.of(context).push(
+                  _route((_) => SleepSpeedScreen(player: player)),
                 ),
               ),
             ],

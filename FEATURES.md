@@ -42,10 +42,10 @@ Status key:
 | Stream cache with LRU and pinned downloads (CachedSongs, StreamCacheKeys) | Partial | accounting in rust/src/cache.rs; bytes are not yet written to disk |
 | Audio output | Ported | lib/audio/audio_sink.dart (just_audio) |
 | Quality setting / metered network | Ported | stream::Quality, settings Playback group |
-| Queue persistence across restarts (PersistQueue) | Planned | |
-| History (HistoryScreen) | Planned | |
-| Sleep timer (SleepTimer) | Planned | |
-| Speed / pitch (SongTuning) | Planned | just_audio supports both |
+| Queue persistence across restarts (PersistQueue) | Partial | rust/src/session.rs save_session/restore_session (versioned, rejects bad files); the app does not yet write the file to disk |
+| History (HistoryScreen) | Ported | rust/src/session.rs History + listen threshold; Settings > History |
+| Sleep timer (SleepTimer) | Ported | minutes or end of track, 10 s fade; Settings > Sleep timer and speed |
+| Speed / pitch (SongTuning) | Ported | clamped in Rust (0.25-3x, +/-12 semitones), applied through just_audio |
 | Crossfade / Crossmix / transport fades | Planned | needs two players; just_audio gapless playlists cover gapless |
 | Preload planner (PreloadPlanner) | Planned | |
 | Downloads + export with tags (DownloadUtil, ExportTags, DownloadExporter) | Planned | |
@@ -79,7 +79,7 @@ Status key:
 | Playlists: local, online, auto, top, cached | Planned | |
 | Explore / Browse / genre pages | Planned | needs browse parsing |
 | Edit home layout (EditHomeSheet) | Planned | |
-| Recent searches | Planned | |
+| Recent searches | Ported | session.rs RecentSearches; list under the Search field |
 | Recap / Rewarp stats stories | Planned | needs history first |
 | Setup / onboarding wizard | Planned | |
 | Profiles + passcode (profiles/) | Planned | |
