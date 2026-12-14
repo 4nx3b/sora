@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import '../app.dart' show kBottomInset;
 import '../bridge/models.dart';
 import '../data/sample_catalogue.dart' as catalogue;
+import '../design/motion.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
 import '../state/player_state.dart';

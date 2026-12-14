@@ -51,6 +51,7 @@ class SettingsScreen extends StatelessWidget {
 
           SettingGroup(
             title: 'Appearance',
+            note: 'Reduce motion also follows the system setting.',
             children: [
               SettingRow(
                 icon: SoraIcons.theme,
@@ -81,7 +82,6 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
             ],
-            note: 'Reduce motion also follows the system setting.',
           ),
           const SizedBox(height: Space.x6),
 
@@ -251,6 +251,8 @@ class ProvidersScreen extends StatelessWidget {
             const SizedBox(height: Space.x6),
             SettingGroup(
               title: 'Catalogues',
+              note: 'JioSaavn and Navidrome need credentials before they '
+                  'return anything.',
               children: [
                 for (final entry in settings.providers.entries)
                   SettingRow(
@@ -258,14 +260,12 @@ class ProvidersScreen extends StatelessWidget {
                     description: _labels[entry.key]?.$2,
                     trailing: SoraSwitch(
                       value: entry.value,
-                      onChanged: (on) =>
+                      onChanged: (bool on) =>
                           settings.setProviderEnabled(entry.key, on),
                       semanticLabel: _labels[entry.key]?.$1 ?? entry.key,
                     ),
                   ),
               ],
-              note: 'JioSaavn and Navidrome need credentials before they '
-                  'return anything.',
             ),
           ],
         ),

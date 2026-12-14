@@ -15,7 +15,9 @@ import '../design/tokens.dart';
 import '../state/player_state.dart';
 import '../ui/controls.dart';
 import '../ui/icons.dart';
+import '../ui/icons_extra.dart';
 import '../ui/key_art.dart';
+import 'queue_move_button.dart';
 
 class QueueScreen extends StatefulWidget {
   const QueueScreen({super.key, required this.player});
@@ -97,21 +99,24 @@ class _QueueScreenState extends State<QueueScreen> {
                       ),
                     ),
                   )
-                : ReorderableListView.builder(
-                    padding: EdgeInsets.fromLTRB(gutter, 0, gutter, kBottomInset),
-                    buildDefaultDragHandles: false,
+                : ListView.builder(
+                    padding:
+                        EdgeInsets.fromLTRB(gutter, 0, gutter, kBottomInset),
                     itemCount: _tracks.length,
-                    onReorder: (from, to) =>
-                        widget.player.moveInQueue(from, to),
-                    itemBuilder: (context, i) {
+                    itemBuilder: (BuildContext context, int i) {
                       final track = _tracks[i];
                       return _QueueRow(
                         key: ValueKey('${track.id}-$i'),
-                        index: i,
                         track: track,
                         current: i == currentIndex,
                         onPlay: () => widget.player.playAt(i),
                         onRemove: () => widget.player.removeAt(i),
+                        onMoveUp: i == 0
+                            ? null
+                            : () => widget.player.moveInQueue(i, i - 1),
+                        onMoveDown: i == _tracks.length - 1
+                            ? null
+                            : () => widget.player.moveInQueue(i, i + 2),
                       );
                     },
                   ),
@@ -125,18 +130,24 @@ class _QueueScreenState extends State<QueueScreen> {
 class _QueueRow extends StatelessWidget {
   const _QueueRow({
     super.key,
-    required this.index,
     required this.track,
     required this.current,
     required this.onPlay,
     required this.onRemove,
+    required this.onMoveUp,
+    required this.onMoveDown,
   });
 
-  final int index;
   final Track track;
   final bool current;
   final VoidCallback onPlay;
   final VoidCallback onRemove;
+
+  /// Reordering is explicit rather than a drag: a drag handle is unreachable
+  /// by keyboard and screen reader, and ReorderableListView is Material-only
+  /// (this app is built on WidgetsApp).
+  final VoidCallback? onMoveUp;
+  final VoidCallback? onMoveDown;
 
   @override
   Widget build(BuildContext context) {
@@ -227,18 +238,15 @@ class _QueueRow extends StatelessWidget {
               ),
             ),
           ),
-          ReorderableDragStartListener(
-            index: index,
-            child: Semantics(
-              label: 'Reorder ${track.title}',
-              child: SizedBox(
-                width: 44,
-                height: 44,
-                child: Center(
-                  child: SoraIcon(SoraIcons.queue, size: 18, color: c.text3),
-                ),
-              ),
-            ),
+          QueueMoveButton(
+            icon: SoraIconsExtra.arrowUp,
+            label: 'Move ${track.title} up',
+            onPressed: onMoveUp,
+          ),
+          QueueMoveButton(
+            icon: SoraIcons.chevronDown,
+            label: 'Move ${track.title} down',
+            onPressed: onMoveDown,
           ),
         ],
       ),

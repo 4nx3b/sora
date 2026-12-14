@@ -105,6 +105,17 @@ abstract final class SoraIconsExtra {
     canvas.drawCircle(const Offset(17, 15.6), 2.2, stroke);
   });
 
+  /// Reorder-up, the mirror of `SoraIcons.chevronDown`.
+  static final arrowUp = SoraIconData((canvas, stroke, fill) {
+    canvas.drawPath(
+      Path()
+        ..moveTo(7, 14)
+        ..lineTo(12, 9)
+        ..lineTo(17, 14),
+      stroke,
+    );
+  });
+
   /// A dot grid, for the "open actions" affordance on a row.
   static final more = SoraIconData((canvas, stroke, fill) {
     canvas.drawCircle(const Offset(12, 6), 1.4, fill);

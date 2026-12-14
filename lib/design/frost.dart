@@ -41,7 +41,8 @@ class FrostQuality extends InheritedWidget {
       context.dependOnInheritedWidgetOfExactType<FrostQuality>()?.blurEnabled ?? true;
 
   @override
-  bool updateShouldNotify(FrostQuality old) => old.blurEnabled != blurEnabled;
+  bool updateShouldNotify(FrostQuality oldWidget) =>
+      oldWidget.blurEnabled != blurEnabled;
 }
 
 /// A frosted pane: blurred backdrop, tinted scrim, hairline border and the 1px
@@ -72,7 +73,7 @@ class FrostPane extends StatelessWidget {
     // nearly opaque (the site does exactly this in its @supports fallback).
     final tint = blur ? tier.tint : 0.96;
 
-    Widget surface = DecoratedBox(
+    final Widget surface = DecoratedBox(
       decoration: BoxDecoration(
         color: c.surfaceRaised.withValues(alpha: tint),
         borderRadius: borderRadius,

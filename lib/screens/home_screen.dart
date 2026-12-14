@@ -120,7 +120,7 @@ class _Featured extends StatelessWidget {
     final theme = SoraTheme.of(context);
     final c = theme.colors;
     final wide = MediaQuery.sizeOf(context).width >= 768;
-    final track = catalogue.featured;
+    const track = catalogue.featured;
 
     final art = ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 260),

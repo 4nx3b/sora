@@ -93,7 +93,7 @@ class SoraColors {
     accentWash: Palette.nightVermilionWash,
     ok: Palette.nightMossInk,
     focus: Palette.paper,
-    shadowInk: const Color(0xFF000000),
+    shadowInk: Color(0xFF000000),
   );
 
   /// Interpolated so a theme change can be animated rather than cut.
