@@ -254,6 +254,7 @@ class SoraTheme extends InheritedWidget {
   Duration motion(Duration d) => reducedMotion ? Duration.zero : d;
 
   @override
-  bool updateShouldNotify(SoraTheme old) =>
-      old.colors != colors || old.reducedMotion != reducedMotion;
+  bool updateShouldNotify(SoraTheme oldWidget) =>
+      oldWidget.colors != colors ||
+      oldWidget.reducedMotion != reducedMotion;
 }

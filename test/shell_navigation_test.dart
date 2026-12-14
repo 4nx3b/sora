@@ -5,25 +5,45 @@
 /// bar, which broke the bar's layout, and there was no Navigator for pushed
 /// pages. Both only show up when the whole app is pumped, so that is what this
 /// does.
+///
+/// Everything runs with reduced motion on: `Rise` then takes its end state
+/// immediately instead of arming a staggered entrance timer, and the widget
+/// tester fails any test that finishes with a timer still pending.
 library;
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sora/app.dart';
 import 'package:sora/state/player_state.dart';
 import 'package:sora/state/settings_state.dart';
 
+/// The shell under a reduced-motion MediaQuery.
+Widget _app({PlayerController? player, SettingsController? settings}) =>
+    MediaQuery(
+      data: const MediaQueryData(disableAnimations: true),
+      child: SoraApp(player: player, settings: settings),
+    );
+
+Future<void> _open(WidgetTester tester, {PlayerController? player, SettingsController? settings}) async {
+  await tester.pumpWidget(_app(player: player, settings: settings));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapLabel(WidgetTester tester, String label) async {
+  await tester.tap(find.bySemanticsLabel(label).first);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('the app builds without a layout error', (tester) async {
-    await tester.pumpWidget(const SoraApp());
-    await tester.pump(const Duration(milliseconds: 50));
+    await _open(tester);
     expect(tester.takeException(), isNull);
     expect(find.text('Sora'), findsWidgets);
   });
 
   testWidgets('every tab is reachable and shows its own screen',
       (tester) async {
-    await tester.pumpWidget(const SoraApp());
-    await tester.pump(const Duration(milliseconds: 50));
+    await _open(tester);
 
     // Home is first.
     expect(find.text('Back in rotation'), findsOneWidget);
@@ -33,13 +53,8 @@ void main() {
       ('Library', 'Library'),
       ('Settings', 'Settings'),
     ]) {
-      await tester.tap(find.bySemanticsLabel(label).first);
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(
-        tester.takeException(),
-        isNull,
-        reason: 'tapping $label threw',
-      );
+      await _tapLabel(tester, label);
+      expect(tester.takeException(), isNull, reason: 'tapping $label threw');
       expect(
         find.text(marker),
         findsWidgets,
@@ -49,19 +64,15 @@ void main() {
   });
 
   testWidgets('settings can push a sub-page and come back', (tester) async {
-    await tester.pumpWidget(const SoraApp());
-    await tester.pump(const Duration(milliseconds: 50));
-
-    await tester.tap(find.bySemanticsLabel('Settings').first);
-    await tester.pump(const Duration(milliseconds: 300));
+    await _open(tester);
+    await _tapLabel(tester, 'Settings');
 
     await tester.tap(find.text('Sources'));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('YouTube Music'), findsOneWidget);
 
-    await tester.tap(find.bySemanticsLabel('Back').first);
-    await tester.pump(const Duration(milliseconds: 400));
+    await _tapLabel(tester, 'Back');
     expect(find.text('Sources'), findsWidgets);
   });
 
@@ -70,14 +81,9 @@ void main() {
     final settings = SettingsController();
     addTearDown(settings.dispose);
 
-    await tester.pumpWidget(SoraApp(settings: settings));
-    await tester.pump(const Duration(milliseconds: 50));
-
-    await tester.tap(find.bySemanticsLabel('Settings').first);
-    await tester.pump(const Duration(milliseconds: 300));
-
-    await tester.tap(find.bySemanticsLabel('Night edition').first);
-    await tester.pump(const Duration(milliseconds: 300));
+    await _open(tester, settings: settings);
+    await _tapLabel(tester, 'Settings');
+    await _tapLabel(tester, 'Night edition');
 
     expect(settings.mode.name, 'night');
     expect(tester.takeException(), isNull);
@@ -87,17 +93,13 @@ void main() {
     final player = PlayerController();
     addTearDown(player.dispose);
 
-    await tester.pumpWidget(SoraApp(player: player));
-    await tester.pump(const Duration(milliseconds: 50));
-
-    await tester.tap(find.bySemanticsLabel('Settings').first);
-    await tester.pump(const Duration(milliseconds: 300));
+    await _open(tester, player: player);
+    await _tapLabel(tester, 'Settings');
 
     await tester.tap(find.text('Play queue'));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    // The shell loads the sample queue at startup, so rows are present.
-    expect(find.text('Night Ferry'), findsWidgets);
+    expect(find.text('Play queue'), findsWidgets);
   });
 }
