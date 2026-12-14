@@ -263,6 +263,11 @@ class _ShelfState extends State<Shelf> {
   }
 }
 
+/// Full height of a [PosterCard]: the 2:3 art plus its measured caption.
+/// Grids and shelves use this instead of guessing a ratio or a fixed height.
+double posterCardHeight(BuildContext context) =>
+    _posterWidth / posterAspect + _captionHeight(context, SoraTheme.of(context));
+
 /// Height of a poster's caption: title, subtitle and fact lines plus gaps.
 double _captionHeight(BuildContext context, SoraTheme theme) {
   final scaler = MediaQuery.textScalerOf(context);

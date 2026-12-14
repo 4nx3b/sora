@@ -51,12 +51,12 @@ class LibraryScreen extends StatelessWidget {
           SliverPadding(
             padding: EdgeInsets.fromLTRB(gutter, Space.x4, gutter, Space.x9),
             sliver: SliverGrid(
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 180,
                 mainAxisSpacing: Space.x6,
                 crossAxisSpacing: Space.x4,
-                // Poster plus its three text lines.
-                childAspectRatio: 0.52,
+                // Measured poster + caption height, so no tile ever overflows.
+                mainAxisExtent: posterCardHeight(context),
               ),
               delegate: SliverChildBuilderDelegate(
                 (context, i) {
