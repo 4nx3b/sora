@@ -49,6 +49,7 @@ class _SoraAppState extends State<SoraApp> {
   late final SettingsController _settings =
       widget.settings ?? SettingsController();
   late final bool _ownsPlayer = widget.player == null;
+  late final bool _ownsSettings = widget.settings == null;
 
   final GlobalKey<NavigatorState> _navigator = GlobalKey<NavigatorState>();
   int _tab = 0;
@@ -66,8 +67,10 @@ class _SoraAppState extends State<SoraApp> {
 
   @override
   void dispose() {
+    // Only dispose what this widget created; injected controllers belong to
+    // their caller.
     if (_ownsPlayer) _player.dispose();
-    _settings.dispose();
+    if (_ownsSettings) _settings.dispose();
     super.dispose();
   }
 
