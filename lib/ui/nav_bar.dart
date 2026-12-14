@@ -94,8 +94,10 @@ class _NavItem extends StatelessWidget {
               onTap: onTap,
               behavior: HitTestBehavior.opaque,
               child: Container(
-                // 56px tall: comfortably over the 44px touch minimum.
-                height: 56,
+                // At least 56px (over the 44px touch minimum) and free to grow
+                // with the system text scale instead of overflowing.
+                constraints: const BoxConstraints(minHeight: 56),
+                padding: const EdgeInsets.symmetric(vertical: Space.x1),
                 decoration: BoxDecoration(
                   borderRadius: Radii.pillAll,
                   border: focused
@@ -103,6 +105,7 @@ class _NavItem extends StatelessWidget {
                       : null,
                 ),
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     SoraIcon(
