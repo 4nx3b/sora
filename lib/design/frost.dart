@@ -171,14 +171,20 @@ class GlassCard extends StatefulWidget {
 }
 
 class _GlassCardState extends State<GlassCard> with SingleTickerProviderStateMixin {
-  late final AnimationController _sheen = AnimationController(
-    vsync: this,
-    duration: Motion.reveal,
-  );
+  // Created on first use, and nullable on purpose: a `late final` initialiser
+  // would run inside dispose() for a card that was never tapped, building a
+  // Ticker from a deactivated element ("looking up a deactivated widget's
+  // ancestor is unsafe").
+  AnimationController? _sheenController;
+
+  AnimationController get _sheen => _sheenController ??= AnimationController(
+        vsync: this,
+        duration: Motion.reveal,
+      );
 
   @override
   void dispose() {
-    _sheen.dispose();
+    _sheenController?.dispose();
     super.dispose();
   }
 
