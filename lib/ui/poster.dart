@@ -238,7 +238,8 @@ class _ShelfState extends State<Shelf> {
         const SizedBox(height: Space.x4),
         SizedBox(
           // Poster (2:3) + the three text lines below it.
-          height: _posterWidth / posterAspect + 74,
+          // Measured with the real styles and text scale, not guessed.
+          height: _posterWidth / posterAspect + _captionHeight(context, theme),
           child: ListView.separated(
             controller: _scroll,
             scrollDirection: Axis.horizontal,
@@ -260,6 +261,30 @@ class _ShelfState extends State<Shelf> {
       ],
     );
   }
+}
+
+/// Height of a poster's caption: title, subtitle and fact lines plus gaps.
+double _captionHeight(BuildContext context, SoraTheme theme) {
+  final scaler = MediaQuery.textScalerOf(context);
+  double line(TextStyle style) {
+    final p = TextPainter(
+      text: TextSpan(text: 'Hg', style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    final h = p.height;
+    p.dispose();
+    return h;
+  }
+
+  return line(theme.type.md.copyWith(fontWeight: FontWeight.w500)) +
+      line(theme.type.sm) +
+      line(theme.type.mono) +
+      Space.x3 +
+      Space.x1 * 2 +
+      // 1px press slide and rounding headroom.
+      2;
 }
 
 class _ShelfButton extends StatelessWidget {

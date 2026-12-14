@@ -21,9 +21,17 @@ import 'lyrics_view.dart';
 import 'seek_bar.dart';
 
 class PlayerSheet extends StatefulWidget {
-  const PlayerSheet({super.key, required this.controller});
+  const PlayerSheet({
+    super.key,
+    required this.controller,
+    this.collapsedBottom = 0,
+  });
 
   final PlayerController controller;
+
+  /// Space below the collapsed pill, so it sits above the tab bar instead of
+  /// covering it and taking its taps. The expanded sheet ignores it.
+  final double collapsedBottom;
 
   @override
   State<PlayerSheet> createState() => _PlayerSheetState();
@@ -80,7 +88,7 @@ class _PlayerSheetState extends State<PlayerSheet>
             Positioned(
               left: 0,
               right: 0,
-              bottom: 0,
+              bottom: t < 0.5 ? widget.collapsedBottom : 0,
               child: GestureDetector(
                 onVerticalDragUpdate: (d) {
                   final height = MediaQuery.sizeOf(context).height;

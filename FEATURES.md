@@ -1,0 +1,121 @@
+# Feature inventory: sora-private -> sora
+
+Source: 4nx3b/sora-private (Kotlin/Compose Android app, 3,839 files: 888 UI files, 97 playback, 40 db, 41 lyrics, 35 eq, 20 provider/module families). Nothing is copied: sora-private is Kotlin, this app is Flutter (Dart) + Rust, so every feature is reimplemented. Its Kotlin, icons and fonts are not reused.
+
+Status key:
+- **Ported**: implemented here, with tests where it has logic.
+- **Partial**: implemented in part; what is missing is stated.
+- **Planned**: portable, not built yet.
+- **Not portable**: cannot be reimplemented here; the reason is given.
+
+## Providers and catalogue
+
+| Feature (sora-private) | Status | Where / note |
+|---|---|---|
+| InnerTube / YouTube Music search (providers/innertube) | Ported | rust/src/providers.rs, api.rs search_http_request; lib/net/provider_client.dart |
+| InnerTube player -> stream formats | Ported | parse_player + stream::select_format |
+| InnerTube browse / next (home feed, radio, related) | Partial | request builder exists (browse); parsing of browse/next sections not built |
+| JioSaavn (modules/jiosaavn) | Planned | listed in Sources; client not built |
+| Navidrome / Subsonic (modules/navidrome) | Planned | needs server URL + credentials (request_secret at runtime) |
+| SoundCloud (modules/soundcloud) | Planned | |
+| Spotify import (modules/spotify) | Planned | import of playlists only, as in source |
+| Local files / music folders (library/LocalFolder*) | Partial | Track.local_path + cache pinning exist; folder scanning not built |
+| Provider order / switch (ProviderSwitch, audiolab/ProviderOrder) | Partial | ranking dedupes across providers; user ordering not built |
+| Search suggestions (search/suggestions, AppleMusicScraper) | Planned | scraping a third-party site; would be reimplemented against InnerTube suggestions |
+
+## Lyrics
+
+| Feature | Status | Where / note |
+|---|---|---|
+| LRC parsing + active-line lookup | Ported | rust/src/lyrics.rs, lib/ui/lyrics_view.dart |
+| LRCLIB | Planned | |
+| BetterLyrics, DirectLyrics, KuGou, Musixmatch, Paxsenix, YouLyPlus, SimpMusic, Genius | Planned | each is a separate HTTP client in Rust; source priority sheet (LyricsSourcesSheet) with them |
+| Island lyrics (IslandLyrics) | Not portable | uses Android's Dynamic-Island-style notification surfaces |
+
+## Playback
+
+| Feature | Status | Where / note |
+|---|---|---|
+| Queue: play next, add, remove, reorder, clear, jump | Ported | rust/src/queue.rs, lib/screens/queue_screen.dart |
+| Shuffle (seeded, reversible) and repeat off/all/one | Ported | queue.rs |
+| Chunked streaming (ChunkedStreamDataSource) | Ported | stream::plan_chunks |
+| Stream cache with LRU and pinned downloads (CachedSongs, StreamCacheKeys) | Partial | accounting in rust/src/cache.rs; bytes are not yet written to disk |
+| Audio output | Ported | lib/audio/audio_sink.dart (just_audio) |
+| Quality setting / metered network | Ported | stream::Quality, settings Playback group |
+| Queue persistence across restarts (PersistQueue) | Planned | |
+| History (HistoryScreen) | Planned | |
+| Sleep timer (SleepTimer) | Planned | |
+| Speed / pitch (SongTuning) | Planned | just_audio supports both |
+| Crossfade / Crossmix / transport fades | Planned | needs two players; just_audio gapless playlists cover gapless |
+| Preload planner (PreloadPlanner) | Planned | |
+| Downloads + export with tags (DownloadUtil, ExportTags, DownloadExporter) | Planned | |
+| Background playback + media notification (MusicService, MediaLibrarySession) | Planned | audio_service package |
+| Pause on call (CallWatcher) | Planned | audio_session interruption events |
+| Opus/FLAC remux (OggOpusRemux, Mp4FlacRemux) | Planned | pure byte manipulation, a good Rust fit |
+| C++ FLAC decoder (cpp/third_party/flac) | Not portable | the platform decoder plays FLAC; bundling libFLAC adds size without a gain here |
+| Cast (cast/) | Not portable | Google Cast SDK is Android/iOS-native with Play-Services licensing; would need a native plugin |
+| Android Auto (car/) | Not portable | Android Auto media browser is platform code outside Flutter |
+
+## Audio Lab and equalizer
+
+| Feature | Status | Where / note |
+|---|---|---|
+| Equalizer bands / graph editor | Planned | Android: just_audio AndroidEqualizer; iOS has no system EQ |
+| AutoEq presets (equalizer/AutoEqTab) | Planned | preset data + band mapping in Rust |
+| Audio analysis: loudness, true peak, spectrum (playback/analysis) | Planned | DSP in Rust on decoded PCM |
+| FX chain, reverb, 8D, mixer buses, stage (audiolab/*) | Not portable as is | needs a custom DSP audio graph in the output path; just_audio exposes no PCM insert point. Would need a native audio engine |
+| Liveprog script editor (mixer/LiveprogEditorScreen) | Not portable | JamesDSP liveprog runtime is Android-native |
+
+## Library and screens
+
+| Feature | Status | Where / note |
+|---|---|---|
+| Home with featured + shelves | Ported | lib/screens/home_screen.dart |
+| Search screen | Ported | lib/screens/search_screen.dart |
+| Library (albums, saved) | Partial | albums + recently played; songs/artists/genres/playlists tabs planned |
+| Album page | Ported | lib/screens/detail_sheet.dart |
+| Artist page | Ported | lib/screens/artist_screen.dart |
+| Artist songs / albums / similar subpages | Planned | |
+| Playlists: local, online, auto, top, cached | Planned | |
+| Explore / Browse / genre pages | Planned | needs browse parsing |
+| Edit home layout (EditHomeSheet) | Planned | |
+| Recent searches | Planned | |
+| Recap / Rewarp stats stories | Planned | needs history first |
+| Setup / onboarding wizard | Planned | |
+| Profiles + passcode (profiles/) | Planned | |
+
+## Settings
+
+| Feature | Status | Where / note |
+|---|---|---|
+| Appearance: night theme, reduced motion, frost on/off | Ported | lib/screens/settings_screen.dart |
+| Playback quality, metered network, offline | Ported | settings Playback/Network groups |
+| Storage page (cache budget) | Ported | settings Storage page |
+| Sources page | Partial | lists sources; only YouTube Music works |
+| About | Ported | |
+| Fonts / font catalogue | Planned | font files must be committed first (see pubspec note) |
+| Nav bar layout editor | Planned | |
+| Proxy | Planned | package:http client with a proxy |
+| Security / privacy | Planned | |
+| Backup / restore (WebDAV, Google Drive) | Planned | WebDAV first; Drive needs OAuth credentials |
+| Import / sync (TuneMyMusic, YouTube login) | Planned | YouTube login needs a WebView plugin |
+| Debug logs / playback diagnostics | Planned | |
+| Modules / packs system with script runtime (modules/) | Not portable as is | runs downloaded third-party code; would need a sandboxed script engine and a security review |
+| App manager graph editor (settings/appmanager) | Not portable as is | edits the module graph above |
+
+## Integrations
+
+| Feature | Status | Where / note |
+|---|---|---|
+| Last.fm / ListenBrainz scrobbling (scrobble/) | Planned | needs user API keys at runtime |
+| Discord rich presence (discord/) | Not portable | uses the Discord gateway with a user token, which breaks Discord's terms |
+| Telegram bot / chat (telegram/) | Planned | needs a bot token |
+| Muzo social: profiles, friends, chat (muzo/) | Not portable | depends on sora-private's own backend service, which this app has no access to |
+| Devices / remote control / LAN pairing (devices/, remote/) | Planned | |
+| Shazam-style recognition (shazamkit, recognition/) | Not portable | ShazamKit is Apple/Android SDK under Apple licensing |
+| Canvas / artist video (applecanvas, canvas, artistvideo) | Planned | video background in the player; Apple endpoint is unofficial |
+| Wikipedia artist bio | Planned | |
+| Home-screen widget, always-on display, floating window (widget/, aod/, floating/) | Not portable | Android system surfaces outside Flutter |
+| Update checker / changelog (update/) | Planned | against GitHub releases |
+| Donate / support sheets | Not portable | sora-private's own donation links; not this app's |
+| Dev space (settings/devspace) | Not portable | sora-private's developer profiles and repos |

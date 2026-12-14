@@ -188,7 +188,14 @@ class _Shell extends StatelessWidget {
           // nothing, collapsed only the pill at the bottom, expanded it covers
           // everything including the nav bar.
           Positioned.fill(
-            child: PlayerSheet(controller: player),
+            child: PlayerSheet(
+              controller: player,
+              // Nav item row (56) + its bottom padding + the safe area + a gap.
+              collapsedBottom: 56 +
+                  Space.x3 +
+                  Space.x2 +
+                  MediaQuery.paddingOf(context).bottom,
+            ),
           ),
         ],
       ),
