@@ -108,6 +108,42 @@ class PlayerController extends ChangeNotifier {
 
   Future<List<Track>> upcoming([int max = 20]) => _core.upcoming(max);
 
+  /// The whole queue in play order, for the queue screen.
+  Future<List<Track>> queueTracks() => _core.queueTracks();
+
+  /// Tapping a row in the queue.
+  Future<void> playAt(int index) async {
+    await _core.playAt(index);
+    _loadedId = null;
+    await _refresh();
+    await _driveSink(true);
+    _syncTicker();
+  }
+
+  Future<void> removeAt(int index) async {
+    await _core.removeFromQueue(index);
+    await _refresh();
+    notifyListeners();
+  }
+
+  Future<void> moveInQueue(int from, int to) async {
+    // ReorderableListView reports the target slot *before* the removal, so the
+    // index has to be adjusted for a downward move.
+    final target = from < to ? to - 1 : to;
+    await _core.moveInQueue(from, target);
+    await _refresh();
+    notifyListeners();
+  }
+
+  Future<void> clearQueue() async {
+    await _core.clearQueue();
+    _loadedId = null;
+    await _sink?.pause();
+    await _refresh();
+    _syncTicker();
+    notifyListeners();
+  }
+
   Future<void> setLyrics(String lrc) async {
     _lyrics = await _core.loadLyrics(lrc);
     notifyListeners();

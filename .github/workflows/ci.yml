@@ -57,8 +57,8 @@ jobs:
           java-version: '17'
       - uses: dtolnay/rust-toolchain@stable
         with:
-          # cargokit cross-compiles the core for the device ABIs.
-          targets: aarch64-linux-android,x86_64-linux-android
+          # arm64-v8a only: cargokit cross-compiles the core for that ABI alone.
+          targets: aarch64-linux-android
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.27.x'
@@ -72,10 +72,10 @@ jobs:
         run: flutter create . --platforms=android --project-name sora --org com.sora --no-overwrite
       - name: Dependencies
         run: flutter pub get
-      - name: Build debug APK
-        run: flutter build apk --debug
+      - name: Build debug APK (arm64-v8a only)
+        run: flutter build apk --debug --target-platform android-arm64 --split-per-abi
       - uses: actions/upload-artifact@v4
         with:
-          name: sora-debug-apk
-          path: build/app/outputs/flutter-apk/*.apk
-          if-no-files-found: warn
+          name: sora-arm64-v8a-debug-apk
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk
+          if-no-files-found: error

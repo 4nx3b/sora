@@ -42,6 +42,13 @@ abstract class SoraCore {
   Future<PlayerSnapshot> playerSnapshot();
   Future<List<Track>> upcoming(int max);
 
+  /// The whole queue in play order, for the queue screen.
+  Future<List<Track>> queueTracks();
+
+  /// Jump to a position in the play order.
+  Future<Track?> playAt(int index);
+  Future<void> clearQueue();
+
   // streaming
   Future<void> setQuality(Quality quality);
   Future<List<String>> chunkPlan(int total, int from, int chunkSize, int window);
@@ -174,6 +181,25 @@ class _FallbackCore implements SoraCore {
   @override
   Future<List<Track>> upcoming(int max) async =>
       _queue.skip(_index + 1).take(max).toList(growable: false);
+
+  @override
+  Future<List<Track>> queueTracks() async => List.unmodifiable(_queue);
+
+  @override
+  Future<Track?> playAt(int index) async {
+    if (index < 0 || index >= _queue.length) return null;
+    _index = index;
+    _positionMs = 0;
+    return _queue[index];
+  }
+
+  @override
+  Future<void> clearQueue() async {
+    _queue.clear();
+    _index = 0;
+    _positionMs = 0;
+    _playing = false;
+  }
 
   @override
   Future<void> setQuality(Quality quality) async {}

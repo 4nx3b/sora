@@ -1,4 +1,4 @@
-/// The bottom navigation: three destinations, frosted, outside the scroll area.
+/// The bottom navigation: four destinations, frosted, outside the scroll area.
 ///
 /// The current destination is shown by weight, an accent rule and
 /// `aria-current`'s Flutter equivalent (`Semantics.selected`) — never colour
@@ -11,6 +11,7 @@ import '../design/frost.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
 import 'icons.dart';
+import 'icons_extra.dart';
 
 class SoraNavBar extends StatelessWidget {
   const SoraNavBar({super.key, required this.index, required this.onChanged});
@@ -22,6 +23,7 @@ class SoraNavBar extends StatelessWidget {
     (SoraIcons.home, 'Home'),
     (SoraIcons.search, 'Search'),
     (SoraIcons.library, 'Library'),
+    (SoraIconsExtra.settings, 'Settings'),
   ];
 
   @override

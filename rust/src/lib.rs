@@ -14,6 +14,8 @@ pub mod lyrics;
 pub mod models;
 pub mod providers;
 pub mod queue;
+#[cfg(test)]
+mod queue_order_tests;
 pub mod ranking;
 pub mod stream;
 

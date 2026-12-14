@@ -6,11 +6,13 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import '../app.dart' show kBottomInset;
 import '../data/sample_catalogue.dart' as catalogue;
 import '../design/motion.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
 import '../state/player_state.dart';
+import '../state/settings_state.dart';
 import '../ui/icons.dart';
 import '../ui/key_art.dart';
 import '../ui/poster.dart';
@@ -18,16 +20,10 @@ import '../ui/story_strip.dart';
 import 'detail_sheet.dart';
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({
-    super.key,
-    required this.player,
-    required this.onToggleTheme,
-    required this.mode,
-  });
+  const HomeScreen({super.key, required this.player, required this.settings});
 
   final PlayerController player;
-  final VoidCallback onToggleTheme;
-  final ThemeMode mode;
+  final SettingsController settings;
 
   @override
   Widget build(BuildContext context) {
@@ -53,10 +49,10 @@ class HomeScreen extends StatelessWidget {
                   ),
                   _IconControl(
                     icon: SoraIcons.theme,
-                    label: mode == ThemeMode.light
+                    label: settings.mode == ThemeMode.light
                         ? 'Switch to the night theme'
                         : 'Switch to the light theme',
-                    onPressed: onToggleTheme,
+                    onPressed: settings.toggleTheme,
                   ),
                 ],
               ),
@@ -108,7 +104,7 @@ class HomeScreen extends StatelessWidget {
           ),
         ),
         // Room for the pill, the nav bar and the home indicator.
-        const SliverToBoxAdapter(child: SizedBox(height: 180)),
+        const SliverToBoxAdapter(child: SizedBox(height: kBottomInset)),
       ],
     );
   }

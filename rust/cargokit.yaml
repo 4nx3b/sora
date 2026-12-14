@@ -11,11 +11,10 @@ cargo:
   debug: dev
 
 android:
-  # 64-bit only: 32-bit ARM is below the floor this app targets.
+  # arm64-v8a only, as the app ships for 64-bit ARM devices alone.
   targets:
     - aarch64-linux-android
-    - x86_64-linux-android
-  # NDK r26 matches the Flutter 3.22 toolchain.
+  # NDK r26 matches the Flutter 3.27 toolchain.
   min_sdk_version: 24
 
 ios:

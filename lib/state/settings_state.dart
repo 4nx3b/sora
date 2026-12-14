@@ -1,0 +1,131 @@
+/// What the settings screen writes and the app reads.
+///
+/// Deliberately small and in memory: this is the app's own preference state,
+/// not a store. Persistence belongs behind the Rust core (it already owns the
+/// cache budget and provider registry), so nothing here writes to disk.
+///
+/// The vocabulary follows sora-private's settings catalogue — app behaviour,
+/// playback, now playing, customisation, storage, providers — reduced to the
+/// settings this app actually has.
+library;
+
+import 'package:flutter/foundation.dart';
+
+import '../bridge/models.dart';
+import '../bridge/sora_core.dart';
+import '../design/theme.dart';
+
+class SettingsController extends ChangeNotifier {
+  SettingsController({SoraCore? core}) : _core = core ?? SoraCore.instance;
+
+  final SoraCore _core;
+
+  ThemeMode _mode = ThemeMode.light;
+  ThemeMode get mode => _mode;
+
+  bool _frostedGlass = true;
+  bool get frostedGlass => _frostedGlass;
+
+  bool _reduceMotion = false;
+  bool get reduceMotion => _reduceMotion;
+
+  Quality _quality = Quality.normal;
+  Quality get quality => _quality;
+
+  bool _offline = false;
+  bool get offline => _offline;
+
+  bool _dataSaver = false;
+  bool get dataSaver => _dataSaver;
+
+  bool _gaplessPlayback = true;
+  bool get gaplessPlayback => _gaplessPlayback;
+
+  bool _showFormatBadge = false;
+  bool get showFormatBadge => _showFormatBadge;
+
+  /// Provider id -> enabled. Mirrors `ProviderRegistry` in the core.
+  final Map<String, bool> _providers = {
+    'local': true,
+    'innertube': true,
+    'jiosaavn': false,
+    'navidrome': false,
+  };
+  Map<String, bool> get providers => Map.unmodifiable(_providers);
+
+  int _cacheUsedBytes = 0;
+  int get cacheUsedBytes => _cacheUsedBytes;
+
+  void toggleTheme() {
+    _mode = _mode == ThemeMode.light ? ThemeMode.night : ThemeMode.light;
+    notifyListeners();
+  }
+
+  void setFrostedGlass(bool on) {
+    _frostedGlass = on;
+    notifyListeners();
+  }
+
+  void setReduceMotion(bool on) {
+    _reduceMotion = on;
+    notifyListeners();
+  }
+
+  Future<void> setQuality(Quality q) async {
+    _quality = q;
+    notifyListeners();
+    await _core.setQuality(q);
+  }
+
+  Future<void> setOffline(bool on) async {
+    _offline = on;
+    notifyListeners();
+    await _core.setOffline(on);
+  }
+
+  /// Data saver is the quality ceiling in disguise: it pins streaming to low.
+  Future<void> setDataSaver(bool on) async {
+    _dataSaver = on;
+    notifyListeners();
+    await _core.setQuality(on ? Quality.low : _quality);
+  }
+
+  void setGaplessPlayback(bool on) {
+    _gaplessPlayback = on;
+    notifyListeners();
+  }
+
+  void setShowFormatBadge(bool on) {
+    _showFormatBadge = on;
+    notifyListeners();
+  }
+
+  void setProviderEnabled(String id, bool on) {
+    if (!_providers.containsKey(id)) return;
+    _providers[id] = on;
+    notifyListeners();
+  }
+
+  Future<void> refreshCacheUsage() async {
+    _cacheUsedBytes = await _core.cacheUsedBytes();
+    notifyListeners();
+  }
+
+  Future<void> clearCache() async {
+    await _core.cacheClearUnpinned();
+    await refreshCacheUsage();
+  }
+}
+
+/// Bytes as a short human string: the storage rows show a size, not a number.
+String formatBytes(int bytes) {
+  if (bytes < 1024) return '$bytes B';
+  const units = ['KB', 'MB', 'GB'];
+  var value = bytes / 1024;
+  var unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return '${value.toStringAsFixed(value < 10 ? 1 : 0)} ${units[unit]}';
+}

@@ -106,6 +106,23 @@ impl Queue {
         self.rebuild_order();
     }
 
+    /// The queue in play order (shuffled order when shuffle is on), so the
+    /// queue screen shows what will actually play next rather than the
+    /// insertion order.
+    pub fn in_order(&self) -> Vec<&Track> {
+        self.order.iter().filter_map(|&i| self.tracks.get(i)).collect()
+    }
+
+    /// Jump to a position in the *play order* (what the queue screen shows).
+    pub fn jump_to(&mut self, position: usize) -> Option<&Track> {
+        if position >= self.order.len() {
+            return None;
+        }
+        self.position = position;
+        self.index = self.order[position];
+        self.tracks.get(self.index)
+    }
+
     pub fn set_repeat(&mut self, mode: RepeatMode) {
         self.repeat = mode;
     }

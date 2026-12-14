@@ -16,6 +16,7 @@ import '../state/player_state.dart';
 import '../ui/icons.dart';
 import '../ui/key_art.dart';
 import '../ui/track_row.dart';
+import 'artist_link.dart';
 
 Future<void> showTrackDetail(
   BuildContext context,
@@ -31,6 +32,7 @@ Future<void> showTrackDetail(
       synopsis: track.id == catalogue.featured.id
           ? catalogue.featuredSynopsis
           : 'From ${track.album ?? 'a single'} by ${track.artist}.',
+      artist: track.artist,
       tracks: const [],
       onPlay: () => player.load([track]),
       onQueue: () => player.addToQueue(track),
@@ -61,6 +63,7 @@ Future<void> showAlbumDetail(
       synopsis: album.title == catalogue.featured.album
           ? catalogue.featuredSynopsis
           : 'Recorded by ${album.artist}.',
+      artist: album.artist,
       tracks: tracks,
       onPlay: tracks.isEmpty ? null : () => player.load(tracks),
       onQueue: null,
@@ -109,6 +112,7 @@ class _Detail extends StatelessWidget {
     required this.onPlay,
     required this.onQueue,
     required this.player,
+    this.artist,
   });
 
   final String title;
@@ -119,6 +123,9 @@ class _Detail extends StatelessWidget {
   final VoidCallback? onPlay;
   final VoidCallback? onQueue;
   final PlayerController player;
+
+  /// When set, the sheet offers a way through to the artist's page.
+  final String? artist;
 
   @override
   Widget build(BuildContext context) {
@@ -185,6 +192,13 @@ class _Detail extends StatelessWidget {
                                         style: theme.type.sm
                                             .copyWith(color: c.text3),
                                       ),
+                                      if (artist != null) ...[
+                                        const SizedBox(height: Space.x3),
+                                        ArtistLink(
+                                          name: artist!,
+                                          player: player,
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),

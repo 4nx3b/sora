@@ -7,6 +7,7 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import '../app.dart' show kBottomInset;
 import '../data/sample_catalogue.dart' as catalogue;
 import '../design/theme.dart';
 import '../design/tokens.dart';
@@ -90,7 +91,7 @@ class LibraryScreen extends StatelessWidget {
               ),
             ),
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 180),
+              padding: EdgeInsets.fromLTRB(gutter, 0, gutter, kBottomInset),
               sliver: SliverList.separated(
                 itemCount: downloaded.length,
                 separatorBuilder: (_, __) => const SizedBox(height: Space.x4),
@@ -103,7 +104,7 @@ class LibraryScreen extends StatelessWidget {
               ),
             ),
           ] else
-            const SliverToBoxAdapter(child: SizedBox(height: 180)),
+            const SliverToBoxAdapter(child: SizedBox(height: kBottomInset)),
         ],
       ),
     );

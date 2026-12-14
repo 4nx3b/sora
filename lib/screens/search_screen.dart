@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
 
+import '../app.dart' show kBottomInset;
 import '../bridge/models.dart';
 import '../bridge/sora_core.dart';
 import '../data/sample_catalogue.dart' as catalogue;
@@ -129,7 +130,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
     if (_loading) {
       return ListView.separated(
-        padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 180),
+        padding: EdgeInsets.fromLTRB(gutter, 0, gutter, kBottomInset),
         itemCount: 6,
         separatorBuilder: (_, __) => const SizedBox(height: Space.x4),
         itemBuilder: (context, i) => const _ResultSkeleton(),
@@ -158,7 +159,7 @@ class _SearchScreenState extends State<SearchScreen> {
     }
 
     return ListView.separated(
-      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 180),
+      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, kBottomInset),
       itemCount: results.length,
       separatorBuilder: (_, __) => const SizedBox(height: Space.x4),
       itemBuilder: (context, i) => TrackRow(

@@ -162,6 +162,33 @@ pub fn player_snapshot() -> PlayerSnapshot {
     }
 }
 
+/// The whole queue in play order, for the queue screen.
+pub fn queue_tracks() -> Vec<Track> {
+    engine()
+        .lock()
+        .queue
+        .in_order()
+        .into_iter()
+        .cloned()
+        .collect()
+}
+
+/// Jump straight to a position in the queue (tapping a row).
+pub fn play_at(index: u32) -> Option<Track> {
+    let mut e = engine().lock();
+    let t = e.queue.jump_to(index as usize).cloned();
+    e.position_ms = 0;
+    t
+}
+
+/// Empty the queue and stop.
+pub fn clear_queue() {
+    let mut e = engine().lock();
+    e.queue.set(Vec::new(), 0);
+    e.position_ms = 0;
+    e.playing = false;
+}
+
 pub fn upcoming(max: u32) -> Vec<Track> {
     engine()
         .lock()
