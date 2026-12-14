@@ -1,0 +1,29 @@
+# cargokit builds the Rust crate as part of the Flutter build.
+#
+# The Flutter platform folders call into `cargokit/build_tool`, which runs cargo
+# for each target ABI and places the resulting library where the Dart FFI
+# loader expects it. Nothing here is Flutter-specific: `cargo test` in this
+# folder works on its own, which is how the core is verified in CI.
+
+cargo:
+  # Release profile is defined in Cargo.toml (opt-level z, LTO, panic=abort).
+  release: release
+  debug: dev
+
+android:
+  # 64-bit only: 32-bit ARM is below the floor this app targets.
+  targets:
+    - aarch64-linux-android
+    - x86_64-linux-android
+  # NDK r26 matches the Flutter 3.22 toolchain.
+  min_sdk_version: 24
+
+ios:
+  targets:
+    - aarch64-apple-ios
+    - aarch64-apple-ios-sim
+
+macos:
+  targets:
+    - aarch64-apple-darwin
+    - x86_64-apple-darwin

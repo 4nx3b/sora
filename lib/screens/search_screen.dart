@@ -1,0 +1,248 @@
+/// Search.
+///
+/// Typing is debounced and the ranking happens in Rust; the screen only shows
+/// three states — resting, loading (skeletons shaped like the results) and a
+/// list. The field has a visible label, not just a placeholder.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../bridge/models.dart';
+import '../bridge/sora_core.dart';
+import '../data/sample_catalogue.dart' as catalogue;
+import '../design/motion.dart';
+import '../design/theme.dart';
+import '../design/tokens.dart';
+import '../state/player_state.dart';
+import '../ui/icons.dart';
+import '../ui/track_row.dart';
+import 'detail_sheet.dart';
+
+class SearchScreen extends StatefulWidget {
+  const SearchScreen({super.key, required this.player});
+
+  final PlayerController player;
+
+  @override
+  State<SearchScreen> createState() => _SearchScreenState();
+}
+
+class _SearchScreenState extends State<SearchScreen> {
+  final _field = TextEditingController();
+  final _focus = FocusNode();
+  Timer? _debounce;
+  List<Track>? _results;
+  bool _loading = false;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _field.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String value) {
+    _debounce?.cancel();
+    if (value.trim().isEmpty) {
+      setState(() {
+        _results = null;
+        _loading = false;
+      });
+      return;
+    }
+    setState(() => _loading = true);
+    // 220ms: long enough not to search mid-word, short enough to feel instant.
+    _debounce = Timer(const Duration(milliseconds: 220), () => _run(value));
+  }
+
+  Future<void> _run(String query) async {
+    // Ranking and dedupe happen in Rust. Until a provider is configured the
+    // only catalogue is the placeholder set, so that is what is ranked.
+    final ranked = await SoraCore.instance.rankTracks(
+      query,
+      [catalogue.featured, ...catalogue.recentlyPlayed],
+    );
+    if (!mounted) return;
+    setState(() {
+      _results = ranked;
+      _loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = SoraTheme.of(context);
+    final c = theme.colors;
+    final gutter = Space.gutter(MediaQuery.sizeOf(context).width);
+
+    return SafeArea(
+      bottom: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(gutter, Space.x4, gutter, Space.x5),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Search', style: theme.type.page),
+                const SizedBox(height: Space.x5),
+                // A real label above the field, as the quality floor requires.
+                Text(
+                  'Song, artist or album',
+                  style: theme.type.sm.copyWith(color: c.text2),
+                ),
+                const SizedBox(height: Space.x2),
+                _SearchField(
+                  controller: _field,
+                  focusNode: _focus,
+                  onChanged: _onChanged,
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: SkeletonScope(
+              loading: _loading,
+              child: _body(context, gutter),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _body(BuildContext context, double gutter) {
+    final theme = SoraTheme.of(context);
+    final c = theme.colors;
+
+    if (_loading) {
+      return ListView.separated(
+        padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 180),
+        itemCount: 6,
+        separatorBuilder: (_, __) => const SizedBox(height: Space.x4),
+        itemBuilder: (context, i) => const _ResultSkeleton(),
+      );
+    }
+
+    final results = _results;
+    if (results == null) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: gutter),
+        child: Text(
+          'Results come from the providers you have enabled.',
+          style: theme.type.md.copyWith(color: c.text3),
+        ),
+      );
+    }
+
+    if (results.isEmpty) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: gutter),
+        child: Text(
+          'Nothing matched \u201c${_field.text.trim()}\u201d.',
+          style: theme.type.md.copyWith(color: c.text2),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 180),
+      itemCount: results.length,
+      // Fixed row height keeps scrolling cheap on long result lists.
+      itemExtent: 64 + Space.x4,
+      separatorBuilder: (_, __) => const SizedBox(height: Space.x4),
+      itemBuilder: (context, i) => TrackRow(
+        track: results[i],
+        index: i,
+        onPlay: () => widget.player.load(results, startIndex: i),
+        onOpen: () => showTrackDetail(context, results[i], widget.player),
+      ),
+    );
+  }
+}
+
+class _SearchField extends StatelessWidget {
+  const _SearchField({
+    required this.controller,
+    required this.focusNode,
+    required this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = SoraTheme.of(context);
+    final c = theme.colors;
+
+    return AnimatedBuilder(
+      animation: focusNode,
+      builder: (context, _) {
+        final focused = focusNode.hasFocus;
+        return Container(
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: Space.x4),
+          decoration: BoxDecoration(
+            color: c.surfaceRaised,
+            borderRadius: Radii.smAll,
+            border: Border.all(
+              // >=3:1 at rest, 2px focus ring when active.
+              color: focused ? c.focus : c.borderStrong,
+              width: focused ? 2 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              SoraIcon(SoraIcons.search, size: 18, color: c.text3),
+              const SizedBox(width: Space.x3),
+              Expanded(
+                child: EditableText(
+                  controller: controller,
+                  focusNode: focusNode,
+                  onChanged: onChanged,
+                  style: theme.type.md,
+                  cursorColor: c.accent,
+                  backgroundCursorColor: c.border,
+                  selectionColor: c.accentWash,
+                  textInputAction: TextInputAction.search,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// A placeholder shaped like a result row, not a generic grey bar.
+class _ResultSkeleton extends StatelessWidget {
+  const _ResultSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Row(
+      children: [
+        Skeleton(width: 56, height: 56, borderRadius: Radii.smAll),
+        SizedBox(width: Space.x4),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Skeleton(width: 180, height: 14),
+              SizedBox(height: Space.x2),
+              Skeleton(width: 120, height: 12),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
