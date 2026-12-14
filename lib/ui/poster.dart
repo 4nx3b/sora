@@ -5,7 +5,6 @@
 /// labelled previous/next buttons, and leaves the last card partly visible.
 library;
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../bridge/models.dart';

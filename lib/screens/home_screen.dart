@@ -6,7 +6,6 @@ library;
 
 import 'package:flutter/widgets.dart';
 
-import '../bridge/models.dart';
 import '../data/sample_catalogue.dart' as catalogue;
 import '../design/motion.dart';
 import '../design/theme.dart';
@@ -33,7 +32,6 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = SoraTheme.of(context);
-    final c = theme.colors;
     final width = MediaQuery.sizeOf(context).width;
     final gutter = Space.gutter(width);
 
@@ -173,10 +171,10 @@ class _Featured extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const SoraIcon(
+                  SoraIcon(
                     SoraIcons.play,
                     size: 16,
-                    color: Color(0xFF14130F),
+                    color: const Color(0xFF14130F),
                   ),
                   const SizedBox(width: Space.x2),
                   Text(

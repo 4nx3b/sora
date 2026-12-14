@@ -7,7 +7,6 @@ library;
 
 import 'package:flutter/widgets.dart';
 
-import '../bridge/models.dart';
 import '../data/sample_catalogue.dart' as catalogue;
 import '../design/theme.dart';
 import '../design/tokens.dart';

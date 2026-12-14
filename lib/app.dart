@@ -8,11 +8,9 @@ import 'package:flutter/widgets.dart';
 
 import 'data/sample_catalogue.dart' as catalogue;
 import 'design/frost.dart';
-import 'design/motion.dart';
 import 'design/theme.dart';
 import 'design/tokens.dart';
 import 'state/player_state.dart';
-import 'ui/icons.dart';
 import 'ui/nav_bar.dart';
 import 'ui/player_sheet.dart';
 import 'screens/home_screen.dart';

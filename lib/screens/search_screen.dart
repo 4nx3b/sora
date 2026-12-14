@@ -7,6 +7,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
 
 import '../bridge/models.dart';
@@ -152,8 +153,6 @@ class _SearchScreenState extends State<SearchScreen> {
     return ListView.separated(
       padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 180),
       itemCount: results.length,
-      // Fixed row height keeps scrolling cheap on long result lists.
-      itemExtent: 64 + Space.x4,
       separatorBuilder: (_, __) => const SizedBox(height: Space.x4),
       itemBuilder: (context, i) => TrackRow(
         track: results[i],

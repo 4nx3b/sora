@@ -8,7 +8,6 @@ library;
 import 'package:flutter/widgets.dart';
 
 import '../design/frost.dart';
-import '../design/motion.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
 import 'icons.dart';
@@ -19,7 +18,7 @@ class SoraNavBar extends StatelessWidget {
   final int index;
   final ValueChanged<int> onChanged;
 
-  static const _items = [
+  static final _items = [
     (SoraIcons.home, 'Home'),
     (SoraIcons.search, 'Search'),
     (SoraIcons.library, 'Library'),

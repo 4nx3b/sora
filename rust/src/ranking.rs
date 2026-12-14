@@ -86,7 +86,7 @@ pub fn rank(query: &str, mut tracks: Vec<Track>) -> Vec<Track> {
             // Same recording from two providers rarely agrees to the second.
             t.duration_ms / 3000,
         );
-        if seen.iter().any(|k| *k == key) {
+        if seen.contains(&key) {
             false
         } else {
             seen.push(key);

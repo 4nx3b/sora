@@ -4,8 +4,9 @@ publish_to: "none"
 version: 0.1.0+1
 
 environment:
-  sdk: ">=3.4.0 <4.0.0"
-  flutter: ">=3.22.0"
+  # Color.withValues and Color.r/g/b arrived in Flutter 3.27 (Dart 3.6).
+  sdk: ">=3.6.0 <4.0.0"
+  flutter: ">=3.27.0"
 
 dependencies:
   flutter:
@@ -31,25 +32,15 @@ dev_dependencies:
 
 flutter:
   uses-material-design: false
-  assets:
-    - assets/
-  fonts:
-    # The site's faces. Place the .ttf files in assets/fonts/ (see README.md);
-    # the theme falls back to a serif/sans stack when they are absent.
-    - family: InstrumentSerif
-      fonts:
-        - asset: assets/fonts/InstrumentSerif-Regular.ttf
-        - asset: assets/fonts/InstrumentSerif-Italic.ttf
-          style: italic
-    - family: Geist
-      fonts:
-        - asset: assets/fonts/Geist-Regular.ttf
-        - asset: assets/fonts/Geist-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/Geist-SemiBold.ttf
-          weight: 600
-    - family: GeistMono
-      fonts:
-        - asset: assets/fonts/GeistMono-Regular.ttf
-        - asset: assets/fonts/GeistMono-Medium.ttf
-          weight: 500
+  # Fonts: the design uses Instrument Serif, Geist and Geist Mono (families
+  # InstrumentSerif / Geist / GeistMono in lib/design/theme.dart). They are not
+  # redistributed here, and a declared-but-missing asset fails the build, so the
+  # block is left out until the .ttf files are added to assets/fonts/. Until
+  # then the theme's serif/sans fallbacks render. To enable, add:
+  #   fonts:
+  #     - family: InstrumentSerif
+  #       fonts: [{asset: assets/fonts/InstrumentSerif-Regular.ttf}]
+  #     - family: Geist
+  #       fonts: [{asset: assets/fonts/Geist-Regular.ttf}]
+  #     - family: GeistMono
+  #       fonts: [{asset: assets/fonts/GeistMono-Regular.ttf}]

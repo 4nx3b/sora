@@ -8,7 +8,6 @@ library;
 import 'package:flutter/widgets.dart';
 
 import '../bridge/models.dart';
-import '../design/motion.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
 

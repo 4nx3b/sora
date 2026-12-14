@@ -119,6 +119,8 @@ impl Queue {
     }
 
     /// `None` means playback stops (end of queue, repeat off).
+    // Not an Iterator: it mutates position and honours repeat-one forever.
+    #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> Option<&Track> {
         if self.tracks.is_empty() {
             return None;

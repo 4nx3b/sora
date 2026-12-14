@@ -89,6 +89,11 @@ impl Chunk {
         self.end - self.start + 1
     }
 
+    /// A chunk is inclusive on both ends, so it always holds at least one byte.
+    pub fn is_empty(&self) -> bool {
+        self.end < self.start
+    }
+
     pub fn header(&self) -> String {
         format!("bytes={}-{}", self.start, self.end)
     }

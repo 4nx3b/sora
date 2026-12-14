@@ -366,7 +366,6 @@ class _Transport extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = SoraTheme.of(context).colors;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
