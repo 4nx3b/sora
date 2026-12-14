@@ -17,6 +17,7 @@ pub mod queue;
 #[cfg(test)]
 mod queue_order_tests;
 pub mod ranking;
+pub mod session;
 pub mod stream;
 
 // The generated bridge glue (`frb_generated.rs`) is produced by

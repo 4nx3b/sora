@@ -70,6 +70,32 @@ abstract class SoraCore {
   Future<CoreRequest?> searchHttpRequest(String query);
   Future<CoreRequest?> playerHttpRequest(String videoId);
   Future<AudioFormat?> resolveStream(String body);
+
+  // session: history, recent searches, sleep timer, tuning, persistence
+  /// Recorded only past the listen threshold; true when it was recorded.
+  Future<bool> recordListen(Track track, int listenedMs, int nowMs);
+  Future<List<HistoryEntry>> history(int max);
+  Future<void> clearHistory();
+  Future<List<TrackPlays>> topTracks(int max);
+  Future<void> rememberSearch(String query);
+  Future<List<String>> recentSearches();
+  Future<void> forgetSearch(String query);
+  Future<void> clearRecentSearches();
+  Future<void> setSleepTimerMinutes(int minutes, int nowMs);
+  Future<void> setSleepAtEndOfTrack();
+  Future<void> cancelSleepTimer();
+  Future<SleepTimerState> sleepTimer();
+
+  /// Polled by the position ticker; a stop spends the timer and pauses.
+  Future<SleepCheck> sleepCheck(int nowMs, {required bool trackEnded});
+
+  /// Returns the clamped values actually applied.
+  Future<Tuning> setTuning(double speed, double pitchSemitones);
+  Future<Tuning> tuning();
+
+  /// JSON for the app to write to disk, and back. A bad file returns false.
+  Future<String> saveSession();
+  Future<bool> restoreSession(String json);
 }
 
 /// Used before the native library is wired up, and in widget tests. Keeps the
@@ -256,4 +282,112 @@ class _FallbackCore implements SoraCore {
 
   @override
   Future<AudioFormat?> resolveStream(String body) async => null;
+
+  // ── session: same rules as rust/src/session.rs ──
+  final List<HistoryEntry> _history = [];
+  final List<String> _recent = [];
+  SleepTimerState _sleep = SleepTimerState.none;
+  Tuning _tuning = const Tuning();
+
+  @override
+  Future<bool> recordListen(Track track, int listenedMs, int nowMs) async {
+    if (listenedMs < listenThresholdMs(track.durationMs)) return false;
+    if (_history.isNotEmpty &&
+        _history.first.track.id == track.id &&
+        nowMs - _history.first.playedAtMs < 60000) {
+      return false;
+    }
+    _history.insert(0, HistoryEntry(track: track, playedAtMs: nowMs));
+    if (_history.length > 500) _history.removeRange(500, _history.length);
+    return true;
+  }
+
+  @override
+  Future<List<HistoryEntry>> history(int max) async =>
+      _history.take(max).toList(growable: false);
+
+  @override
+  Future<void> clearHistory() async => _history.clear();
+
+  @override
+  Future<List<TrackPlays>> topTracks(int max) async {
+    final at = <String, int>{};
+    final out = <TrackPlays>[];
+    for (final e in _history) {
+      final i = at[e.track.id];
+      if (i == null) {
+        at[e.track.id] = out.length;
+        out.add(TrackPlays(track: e.track, plays: 1));
+      } else {
+        out[i] = TrackPlays(track: out[i].track, plays: out[i].plays + 1);
+      }
+    }
+    // Most played first; ties keep recency order (List.sort is not stable).
+    final indexed = [for (var i = 0; i < out.length; i++) (i, out[i])];
+    indexed.sort((a, b) {
+      final byPlays = b.$2.plays.compareTo(a.$2.plays);
+      return byPlays != 0 ? byPlays : a.$1.compareTo(b.$1);
+    });
+    return [for (final p in indexed.take(max)) p.$2];
+  }
+
+  @override
+  Future<void> rememberSearch(String query) async {
+    final q = query.trim();
+    if (q.isEmpty) return;
+    final key = q.toLowerCase();
+    _recent
+      ..removeWhere((s) => s.toLowerCase() == key)
+      ..insert(0, q);
+    if (_recent.length > 20) _recent.removeRange(20, _recent.length);
+  }
+
+  @override
+  Future<List<String>> recentSearches() async => List.unmodifiable(_recent);
+
+  @override
+  Future<void> forgetSearch(String query) async {
+    final key = query.trim().toLowerCase();
+    _recent.removeWhere((s) => s.toLowerCase() == key);
+  }
+
+  @override
+  Future<void> clearRecentSearches() async => _recent.clear();
+
+  @override
+  Future<void> setSleepTimerMinutes(int minutes, int nowMs) async =>
+      _sleep = SleepTimerState.after(nowMs, minutes);
+
+  @override
+  Future<void> setSleepAtEndOfTrack() async => _sleep = SleepTimerState.endOfTrack;
+
+  @override
+  Future<void> cancelSleepTimer() async => _sleep = SleepTimerState.none;
+
+  @override
+  Future<SleepTimerState> sleepTimer() async => _sleep;
+
+  @override
+  Future<SleepCheck> sleepCheck(int nowMs, {required bool trackEnded}) async {
+    final check = _sleep.check(nowMs, trackEnded: trackEnded);
+    if (check.stop) {
+      _sleep = SleepTimerState.none;
+      _playing = false;
+    }
+    return check;
+  }
+
+  @override
+  Future<Tuning> setTuning(double speed, double pitchSemitones) async =>
+      _tuning = Tuning.clamped(speed, pitchSemitones);
+
+  @override
+  Future<Tuning> tuning() async => _tuning;
+
+  // The fallback has no file format of its own; the Rust core persists.
+  @override
+  Future<String> saveSession() async => '';
+
+  @override
+  Future<bool> restoreSession(String json) async => false;
 }

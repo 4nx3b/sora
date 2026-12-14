@@ -45,6 +45,67 @@ class PlayerController extends ChangeNotifier {
   PlayerSnapshot _snapshot = PlayerSnapshot.empty;
   PlayerSnapshot get snapshot => _snapshot;
 
+  /// Time actually heard of the current track (seeks don't count), so the
+  /// history threshold matches sora-private's listen rule.
+  int _listenedMs = 0;
+
+  SleepTimerState _sleep = SleepTimerState.none;
+  SleepTimerState get sleep => _sleep;
+
+  Tuning _tuning = const Tuning();
+  Tuning get tuning => _tuning;
+
+  static int _now() => DateTime.now().millisecondsSinceEpoch;
+
+  Future<void> setSleepMinutes(int minutes) async {
+    await _core.setSleepTimerMinutes(minutes, _now());
+    _sleep = await _core.sleepTimer();
+    await _sink?.setVolume(1);
+    notifyListeners();
+  }
+
+  Future<void> sleepAtEndOfTrack() async {
+    await _core.setSleepAtEndOfTrack();
+    _sleep = await _core.sleepTimer();
+    notifyListeners();
+  }
+
+  Future<void> cancelSleep() async {
+    await _core.cancelSleepTimer();
+    _sleep = SleepTimerState.none;
+    await _sink?.setVolume(1);
+    notifyListeners();
+  }
+
+  Future<void> setTuning(double speed, double pitchSemitones) async {
+    _tuning = await _core.setTuning(speed, pitchSemitones);
+    await _sink?.setSpeed(_tuning.speed);
+    await _sink?.setPitch(_tuning.pitchFactor);
+    notifyListeners();
+  }
+
+  Future<List<HistoryEntry>> history([int max = 200]) => _core.history(max);
+  Future<void> clearHistory() async {
+    await _core.clearHistory();
+    notifyListeners();
+  }
+
+  Future<List<TrackPlays>> topTracks([int max = 20]) => _core.topTracks(max);
+
+  void _trackListen(PlayerSnapshot s) {
+    final prev = _snapshot.current;
+    if (prev != null && s.current?.id == prev.id) {
+      final d = s.positionMs - _snapshot.positionMs;
+      // Only steady forward progress while playing: a seek is a jump.
+      if (s.playing && d > 0 && d < 2000) _listenedMs += d;
+      return;
+    }
+    if (prev != null && _listenedMs > 0) {
+      unawaited(_core.recordListen(prev, _listenedMs, _now()));
+    }
+    _listenedMs = 0;
+  }
+
   Lyrics _lyrics = const Lyrics(lines: [], synced: false);
   Lyrics get lyrics => _lyrics;
 
@@ -184,6 +245,7 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> _refresh() async {
     final s = await _core.playerSnapshot();
+    _trackListen(s);
     // Only notify when something actually changed: a 4Hz tick on a paused
     // player should cost nothing.
     if (s.positionMs != _snapshot.positionMs ||
@@ -199,6 +261,22 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
+  Future<void> _pollSleep() async {
+    if (_sleep.mode == SleepMode.off) return;
+    final s = _snapshot;
+    final ended = s.durationMs > 0 && s.positionMs >= s.durationMs - 300;
+    final check = await _core.sleepCheck(_now(), trackEnded: ended);
+    await _sink?.setVolume(check.volume);
+    if (!check.stop) return;
+    _sleep = SleepTimerState.none;
+    await _sink?.pause();
+    // Back to full volume for the next time the user presses play.
+    await _sink?.setVolume(1);
+    await _refresh();
+    _syncTicker();
+    notifyListeners();
+  }
+
   void _syncTicker() {
     _ticker?.cancel();
     if (!_snapshot.playing) return;
@@ -206,6 +284,7 @@ class PlayerController extends ChangeNotifier {
       // The sink reports position into Rust; the snapshot is the single
       // source the UI reads either way.
       await _refresh();
+      await _pollSleep();
     });
   }
 

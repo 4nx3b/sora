@@ -15,6 +15,15 @@ abstract class AudioSink {
   Future<void> resume();
   Future<void> seek(Duration position);
   Stream<Duration> get position;
+
+  /// Playback rate, 0.25-3.0 (clamped in Rust).
+  Future<void> setSpeed(double speed);
+
+  /// Pitch multiplier (2.0 is one octave up).
+  Future<void> setPitch(double factor);
+
+  /// 0-1; the sleep timer fades through this.
+  Future<void> setVolume(double volume);
   Future<void> dispose();
 }
 
@@ -43,6 +52,15 @@ class JustAudioSink implements AudioSink {
 
   @override
   Stream<Duration> get position => _p.positionStream;
+
+  @override
+  Future<void> setSpeed(double speed) => _p.setSpeed(speed);
+
+  @override
+  Future<void> setPitch(double factor) => _p.setPitch(factor);
+
+  @override
+  Future<void> setVolume(double volume) => _p.setVolume(volume);
 
   @override
   Future<void> dispose() async => _player?.dispose();

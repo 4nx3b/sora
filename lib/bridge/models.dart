@@ -3,6 +3,8 @@
 /// native library, and document the contract in one place.
 library;
 
+import 'dart:math' as math;
+
 enum RepeatMode { off, all, one }
 
 enum Quality { low, normal, high }
@@ -237,4 +239,97 @@ class AudioFormat {
   final int bitrateBps;
   final int? contentLength;
   final String? url;
+}
+
+// ── session (mirrors rust/src/session.rs) ───────────────────────────────
+
+/// How long a track must play before it counts as a listen: half its length
+/// or four minutes, whichever is shorter, never under 30 s (or the whole
+/// track when it is shorter).
+int listenThresholdMs(int durationMs) {
+  if (durationMs <= 0) return 30000;
+  final half = math.min(durationMs ~/ 2, 240000);
+  final floor = math.min(durationMs, 30000);
+  return math.max(half, floor);
+}
+
+class HistoryEntry {
+  const HistoryEntry({required this.track, required this.playedAtMs});
+
+  final Track track;
+  final int playedAtMs;
+}
+
+class TrackPlays {
+  const TrackPlays({required this.track, required this.plays});
+
+  final Track track;
+  final int plays;
+}
+
+class SleepCheck {
+  const SleepCheck({required this.stop, required this.volume});
+
+  final bool stop;
+
+  /// 0-1, applied to the output volume.
+  final double volume;
+}
+
+enum SleepMode { off, at, endOfTrack }
+
+class SleepTimerState {
+  const SleepTimerState({required this.mode, this.deadlineMs = 0});
+
+  static const none = SleepTimerState(mode: SleepMode.off);
+  static const endOfTrack = SleepTimerState(mode: SleepMode.endOfTrack);
+
+  /// The last stretch of a timed sleep fades out instead of cutting.
+  static const fadeMs = 10000;
+
+  final SleepMode mode;
+  final int deadlineMs;
+
+  /// `minutes == 0` is off.
+  factory SleepTimerState.after(int nowMs, int minutes) => minutes <= 0
+      ? none
+      : SleepTimerState(mode: SleepMode.at, deadlineMs: nowMs + minutes * 60000);
+
+  int? remainingMs(int nowMs) =>
+      mode == SleepMode.at ? math.max(0, deadlineMs - nowMs) : null;
+
+  SleepCheck check(int nowMs, {required bool trackEnded}) => switch (mode) {
+        SleepMode.off => const SleepCheck(stop: false, volume: 1),
+        SleepMode.endOfTrack => SleepCheck(stop: trackEnded, volume: 1),
+        SleepMode.at => _timed(math.max(0, deadlineMs - nowMs)),
+      };
+
+  static SleepCheck _timed(int left) => SleepCheck(
+        stop: left == 0,
+        volume: left >= fadeMs ? 1 : left / fadeMs,
+      );
+}
+
+class Tuning {
+  const Tuning({this.speed = 1.0, this.pitchSemitones = 0.0});
+
+  static const speedMin = 0.25;
+  static const speedMax = 3.0;
+  static const pitchRange = 12.0;
+
+  /// Clamped to what the player can do; NaN or infinity falls back to neutral.
+  factory Tuning.clamped(double speed, double pitchSemitones) => Tuning(
+        speed: speed.isFinite ? speed.clamp(speedMin, speedMax).toDouble() : 1.0,
+        pitchSemitones: pitchSemitones.isFinite
+            ? pitchSemitones.clamp(-pitchRange, pitchRange).toDouble()
+            : 0.0,
+      );
+
+  final double speed;
+  final double pitchSemitones;
+
+  /// The multiplier the audio player takes.
+  double get pitchFactor => math.pow(2, pitchSemitones / 12).toDouble();
+
+  bool get isNeutral => speed == 1.0 && pitchSemitones == 0.0;
 }

@@ -14,6 +14,10 @@ use crate::lyrics::{parse_lrc, Lyrics};
 use crate::models::{format_duration, PlayerSnapshot, RepeatMode, Track};
 use crate::providers::{InnerTube, ProviderKind, ProviderRegistry, ProviderRequest};
 use crate::queue::Queue;
+use crate::session::{
+    counts_as_listen, History, HistoryEntry, RecentSearches, Session, SleepCheck, SleepTimer,
+    TrackPlays, Tuning, SESSION_VERSION,
+};
 use crate::ranking::rank;
 use crate::stream::{buffer_target_ms, plan_chunks, select_format, AudioFormat, Quality};
 use parking_lot::Mutex;
@@ -30,6 +34,10 @@ pub struct Engine {
     position_ms: u64,
     playing: bool,
     buffering: bool,
+    history: History,
+    recent_searches: RecentSearches,
+    sleep: SleepTimer,
+    tuning: Tuning,
 }
 
 impl Engine {
@@ -45,6 +53,10 @@ impl Engine {
             position_ms: 0,
             playing: false,
             buffering: false,
+            history: History::default(),
+            recent_searches: RecentSearches::default(),
+            sleep: SleepTimer::Off,
+            tuning: Tuning::default(),
         }
     }
 }
@@ -58,6 +70,115 @@ fn engine() -> &'static Mutex<Engine> {
 pub fn init_engine(cache_budget_bytes: u64) {
     let mut e = engine().lock();
     e.cache = ByteCache::new(cache_budget_bytes);
+}
+
+// ── session: history, recent searches, sleep timer, tuning, persistence ──
+
+/// Report how long the current track actually played. Recorded in history only
+/// once it passes the listen threshold; returns whether it was recorded.
+pub fn record_listen(track: Track, listened_ms: u64, now_ms: u64) -> bool {
+    if !counts_as_listen(listened_ms, track.duration_ms) {
+        return false;
+    }
+    engine().lock().history.record(track, now_ms)
+}
+
+pub fn history(max: u32) -> Vec<HistoryEntry> {
+    engine().lock().history.recent(max as usize)
+}
+
+pub fn clear_history() {
+    engine().lock().history.clear();
+}
+
+pub fn top_tracks(max: u32) -> Vec<TrackPlays> {
+    engine().lock().history.top_tracks(max as usize)
+}
+
+pub fn remember_search(query: String) {
+    engine().lock().recent_searches.push(&query);
+}
+
+pub fn recent_searches() -> Vec<String> {
+    engine().lock().recent_searches.list()
+}
+
+pub fn forget_search(query: String) {
+    engine().lock().recent_searches.remove(&query);
+}
+
+pub fn clear_recent_searches() {
+    engine().lock().recent_searches.clear();
+}
+
+/// `minutes == 0` cancels.
+pub fn set_sleep_timer_minutes(minutes: u32, now_ms: u64) {
+    engine().lock().sleep = SleepTimer::after(now_ms, minutes);
+}
+
+pub fn set_sleep_at_end_of_track() {
+    engine().lock().sleep = SleepTimer::EndOfTrack;
+}
+
+pub fn cancel_sleep_timer() {
+    engine().lock().sleep = SleepTimer::Off;
+}
+
+pub fn sleep_timer() -> SleepTimer {
+    engine().lock().sleep
+}
+
+/// Polled by the player's position ticker. When it says stop, the timer is
+/// spent and turns itself off.
+pub fn sleep_check(now_ms: u64, track_ended: bool) -> SleepCheck {
+    let mut e = engine().lock();
+    let check = e.sleep.check(now_ms, track_ended);
+    if check.stop {
+        e.sleep = SleepTimer::Off;
+        e.playing = false;
+    }
+    check
+}
+
+/// Returns the clamped values actually applied.
+pub fn set_tuning(speed: f32, pitch_semitones: f32) -> Tuning {
+    let t = Tuning::new(speed, pitch_semitones);
+    engine().lock().tuning = t;
+    t
+}
+
+pub fn tuning() -> Tuning {
+    engine().lock().tuning
+}
+
+/// JSON for the app to write to its documents folder.
+pub fn save_session() -> String {
+    let e = engine().lock();
+    Session {
+        version: SESSION_VERSION,
+        queue: e.queue.clone(),
+        position_ms: e.position_ms,
+        history: e.history.clone(),
+        recent_searches: e.recent_searches.clone(),
+        tuning: e.tuning,
+    }
+    .to_json()
+}
+
+/// Restores a saved session paused at its position. A file that is malformed
+/// or from another version is ignored and false is returned.
+pub fn restore_session(json: String) -> bool {
+    let Some(s) = Session::from_json(&json) else {
+        return false;
+    };
+    let mut e = engine().lock();
+    e.queue = s.queue;
+    e.position_ms = s.position_ms;
+    e.history = s.history;
+    e.recent_searches = s.recent_searches;
+    e.tuning = s.tuning;
+    e.playing = false;
+    true
 }
 
 // ── search ───────────────────────────────────────────────────────────────
