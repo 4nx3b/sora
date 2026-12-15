@@ -306,3 +306,31 @@ BetterLyrics/DirectLyrics/YouLyPlus/SimpMusic/Paxsenix lyric clients, the
 InnerTube artist subpages, the story-form Recap, Google-Drive backup, and a
 video canvas background (a real video stream through a video plugin, not
 drawn as if it were there).
+
+## Round six, fix cycle: the launch screen hang
+
+The round-six APK never reached its first frame — the launch screen (the app
+icon) stayed forever on every start. The chain: `SettingsController.restore()`
+runs inside `main()`'s `Future.wait`; round six made it push the restored
+settings to the native core, and `set_provider_order` had been given
+`Vec<ProviderKind>` on the Rust side — serde reads variant names ("InnerTube")
+while the Dart side sends the ids ("innertube"), and "soundcloud" is not a
+variant at all. The deserialization error crossed the bridge as a
+`NativeCoreError`, walked out of `restore()`, killed the `Future.wait`, and
+`runApp()` never ran.
+
+Fixed three ways, so it cannot come back by any one path:
+
+- the core takes `Vec<String>` ids and maps them itself
+  (`ProviderKind::from_id`, unknown ids ignored — the Dart-side
+  `ProviderConfig` is what orders searches; the tests pin that the bridge
+  carries ids, never variant names);
+- `restore()`'s core pushes are each best-effort (`_pushRestoredToCore`);
+- `main()` guards every restore future, and the media services now attach
+  after the first frame — off the launch path — so a platform service that
+  never answers degrades to no lock-screen controls instead of a frozen
+  splash.
+
+`test/launch_path_test.dart` pins the contracts, including a core that
+throws on every restore call and a launch that still completes. CI run #83
+(641e854) is green end to end.
