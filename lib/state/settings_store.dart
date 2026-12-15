@@ -15,9 +15,12 @@ import 'package:path_provider/path_provider.dart';
 
 /// A JSON object store for the app's own preferences.
 ///
-/// Writes are fire-and-forget with a guard against re-entry (a change that
-/// arrives while the previous write is still in flight queues one more
-/// write, never more).
+/// Writes coalesce: while one write is in flight, later writes only mark the
+/// newer state and wait; every caller's future — including those whose data
+/// was folded into an earlier write — completes when the file on disk holds
+/// that caller's state or newer. A failed write is swallowed (the settings
+/// are still in memory; the next change tries again) but still completes the
+/// waiters, so nothing waits forever on a lost file.
 class SettingsStore {
   SettingsStore({File? file}) : _fileOverride = file;
 
@@ -25,6 +28,8 @@ class SettingsStore {
   File? _file;
   bool _writing = false;
   bool _dirty = false;
+  Map<String, Object?>? _pending;
+  final List<Completer<void>> _waiters = [];
 
   Future<File> _resolve() async {
     if (_fileOverride != null) return _fileOverride;
@@ -47,16 +52,19 @@ class SettingsStore {
     }
   }
 
-  /// Writes [json], replacing the file. Coalesced: one in-flight write, one
-  /// queued behind it, nothing more.
-  Future<void> write(Map<String, Object?> json) async {
+  /// Writes [json], replacing the file. Coalesced: one in-flight write,
+  /// newer states folded into it; the returned future completes when the
+  /// file holds [json] or something newer.
+  Future<void> write(Map<String, Object?> json) {
     _pending = json;
     _dirty = true;
-    if (_writing) return;
-    await _flush();
+    final waiter = Completer<void>();
+    _waiters.add(waiter);
+    if (!_writing) {
+      _flush();
+    }
+    return waiter.future;
   }
-
-  Map<String, Object?>? _pending;
 
   Future<void> _flush() async {
     _writing = true;
@@ -73,6 +81,10 @@ class SettingsStore {
       debugPrint('settings write failed; will retry on the next change');
     } finally {
       _writing = false;
+      for (final waiter in _waiters) {
+        if (!waiter.isCompleted) waiter.complete();
+      }
+      _waiters.clear();
     }
   }
 }
