@@ -199,7 +199,13 @@ mod tests {
     fn chunks_cover_the_window_without_gaps_or_overlap() {
         let chunks = plan_chunks(1_000_000, 0, 256_000, 600_000);
         assert_eq!(chunks.len(), 3);
-        assert_eq!(chunks[0], Chunk { start: 0, end: 255_999 });
+        assert_eq!(
+            chunks[0],
+            Chunk {
+                start: 0,
+                end: 255_999
+            }
+        );
         assert_eq!(chunks[1].start, 256_000);
         assert_eq!(chunks.last().unwrap().end, 599_999);
         let covered: u64 = chunks.iter().map(|c| c.len()).sum();
@@ -210,7 +216,13 @@ mod tests {
     fn the_window_is_clamped_to_the_end_of_the_file() {
         let chunks = plan_chunks(300_000, 200_000, 256_000, 600_000);
         assert_eq!(chunks.len(), 1);
-        assert_eq!(chunks[0], Chunk { start: 200_000, end: 299_999 });
+        assert_eq!(
+            chunks[0],
+            Chunk {
+                start: 200_000,
+                end: 299_999
+            }
+        );
         assert_eq!(chunks[0].header(), "bytes=200000-299999");
     }
 

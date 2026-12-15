@@ -126,16 +126,24 @@ fn provider_integer(value: f64, wide: bool) -> i64 {
         return 0;
     }
     let truncated = value.trunc();
-    let max = if wide { i64::MAX as f64 } else { i32::MAX as f64 };
-    let min = if wide { i64::MIN as f64 } else { i32::MIN as f64 };
+    let max = if wide {
+        i64::MAX as f64
+    } else {
+        i32::MAX as f64
+    };
+    let min = if wide {
+        i64::MIN as f64
+    } else {
+        i32::MIN as f64
+    };
     truncated.clamp(min, max) as i64
 }
 
 impl Extension {
     /// Load a manifest and its script, running the plugin's top-level code.
     pub fn load(manifest_json: &str, script: &str) -> Result<Self, RuntimeError> {
-        let manifest = ExtensionManifest::parse(manifest_json)
-            .map_err(|e| RuntimeError::Js(e.to_string()))?;
+        let manifest =
+            ExtensionManifest::parse(manifest_json).map_err(|e| RuntimeError::Js(e.to_string()))?;
         let runtime = Runtime::new().map_err(js_err)?;
         // A plugin cannot be allowed to exhaust the device: QuickJS enforces
         // these itself, so a runaway script fails rather than taking the app
@@ -145,33 +153,26 @@ impl Extension {
         let context = Context::full(&runtime).map_err(js_err)?;
         let state = Arc::new(Mutex::new(HostState::default()));
 
-        context
-            .with(|ctx| -> Result<(), RuntimeError> {
-                let host = Object::new(ctx.clone()).map_err(js_err)?;
-                install_host(&ctx, &host, &state)?;
+        context.with(|ctx| -> Result<(), RuntimeError> {
+            let host = Object::new(ctx.clone()).map_err(js_err)?;
+            install_host(&ctx, &host, &state)?;
 
-                // prelude.js returns the managed API; provider.js takes its
-                // helpers. Both are Mornye's, evaluated as expressions.
-                let prelude: Function = ctx
-                    .eval(include_str!("js/prelude.js"))
-                    .map_err(js_err)?;
-                let managed: Object = prelude.call((host.clone(),)).map_err(js_err)?;
-                let helpers: Value = managed.get("providerHelpers").map_err(js_err)?;
-                let provider_fn: Function = ctx
-                    .eval(include_str!("js/provider.js"))
-                    .map_err(js_err)?;
-                let provider: Object = provider_fn
-                    .call((host.clone(), helpers))
-                    .map_err(js_err)?;
+            // prelude.js returns the managed API; provider.js takes its
+            // helpers. Both are Mornye's, evaluated as expressions.
+            let prelude: Function = ctx.eval(include_str!("js/prelude.js")).map_err(js_err)?;
+            let managed: Object = prelude.call((host.clone(),)).map_err(js_err)?;
+            let helpers: Value = managed.get("providerHelpers").map_err(js_err)?;
+            let provider_fn: Function = ctx.eval(include_str!("js/provider.js")).map_err(js_err)?;
+            let provider: Object = provider_fn.call((host.clone(), helpers)).map_err(js_err)?;
 
-                let globals = ctx.globals();
-                globals.set("__sora_managed", managed).map_err(js_err)?;
-                globals.set("__sora_provider", provider).map_err(js_err)?;
+            let globals = ctx.globals();
+            globals.set("__sora_managed", managed).map_err(js_err)?;
+            globals.set("__sora_provider", provider).map_err(js_err)?;
 
-                // The plugin's own code runs last: it calls registerExtension.
-                ctx.eval::<(), _>(script).map_err(js_err)?;
-                Ok(())
-            })?;
+            // The plugin's own code runs last: it calls registerExtension.
+            ctx.eval::<(), _>(script).map_err(js_err)?;
+            Ok(())
+        })?;
 
         let loaded = Self {
             manifest,
@@ -203,9 +204,7 @@ impl Extension {
             let invoke: Function = provider.get("invoke").map_err(js_err)?;
             let parse: Function = provider.get("parse").map_err(js_err)?;
             // Arguments cross as JSON so the host never builds plugin objects.
-            let parsed_args: Value = ctx
-                .json_parse(args_json.clone())
-                .map_err(js_err)?;
+            let parsed_args: Value = ctx.json_parse(args_json.clone()).map_err(js_err)?;
             let result: Value = invoke
                 .call((method.to_owned(), parsed_args))
                 .map_err(js_err)?;
@@ -352,10 +351,7 @@ fn install_host<'js>(
     .map_err(js_err)?;
     host.set(
         "normalizeMatching",
-        Function::new(ctx.clone(), |value: String| {
-            value.trim().to_lowercase()
-        })
-        .map_err(js_err)?,
+        Function::new(ctx.clone(), |value: String| value.trim().to_lowercase()).map_err(js_err)?,
     )
     .map_err(js_err)?;
     host.set(
@@ -425,7 +421,11 @@ fn install_host<'js>(
     host.set(
         "encode",
         Function::new(ctx.clone(), |value: String| {
-            value.into_bytes().into_iter().map(u32::from).collect::<Vec<u32>>()
+            value
+                .into_bytes()
+                .into_iter()
+                .map(u32::from)
+                .collect::<Vec<u32>>()
         })
         .map_err(js_err)?,
     )
@@ -528,15 +528,16 @@ fn install_host<'js>(
     // Requests are recorded for Dart to send; nothing here opens a socket.
     host.set(
         "validateURL",
-        Function::new(ctx.clone(), |url: String| {
-            match super::url::UrlParts::parse(&url) {
+        Function::new(
+            ctx.clone(),
+            |url: String| match super::url::UrlParts::parse(&url) {
                 Some(parts) if matches!(parts.scheme.as_str(), "http" | "https") => {
                     Option::<String>::None
                 }
                 Some(_) => Some("only http and https are allowed".to_owned()),
                 None => Some("invalid URL".to_owned()),
-            }
-        })
+            },
+        )
         .map_err(js_err)?,
     )
     .map_err(js_err)?;
@@ -571,29 +572,28 @@ fn install_host<'js>(
                     .answered
                     .get(&key)
                     .cloned();
-                let reply = match answer {
-                    Some(reply) => reply,
-                    None => {
-                        // Not answered yet: record it for Dart to send, and
-                        // hand the plugin a plain error rather than a
-                        // half-built response. The call is replayed from the
-                        // top once Dart has answered, and lands here again.
-                        request_state
-                            .lock()
-                            .expect("host state")
-                            .requests
-                            .push(PendingRequest {
-                                url,
-                                method,
-                                body,
-                                headers: header_list,
-                                user_agent,
-                            });
-                        let object = Object::new(js_ctx)?;
-                        object.set("error", "request not answered yet")?;
-                        return Ok(object);
-                    }
-                };
+                let reply =
+                    match answer {
+                        Some(reply) => reply,
+                        None => {
+                            // Not answered yet: record it for Dart to send, and
+                            // hand the plugin a plain error rather than a
+                            // half-built response. The call is replayed from the
+                            // top once Dart has answered, and lands here again.
+                            request_state.lock().expect("host state").requests.push(
+                                PendingRequest {
+                                    url,
+                                    method,
+                                    body,
+                                    headers: header_list,
+                                    user_agent,
+                                },
+                            );
+                            let object = Object::new(js_ctx)?;
+                            object.set("error", "request not answered yet")?;
+                            return Ok(object);
+                        }
+                    };
                 // The reply the plugin asked for exists: hand it over as
                 // Mornye's own host does — status, headers, and the body as
                 // text (or as a byte array on the `fetch` path).
@@ -620,10 +620,7 @@ fn install_host<'js>(
                 if fetch {
                     object.set("statusText", if ok { "OK" } else { "Error" })?;
                     let bytes = parsed.body.as_bytes().to_vec();
-                    object.set(
-                        "bytes",
-                        TypedArray::<u8>::new_copy(js_ctx.clone(), bytes)?,
-                    )?;
+                    object.set("bytes", TypedArray::<u8>::new_copy(js_ctx.clone(), bytes)?)?;
                 } else {
                     object.set("statusCode", parsed.status)?;
                     object.set("body", parsed.body)?;
@@ -645,14 +642,11 @@ fn install_host<'js>(
     .map_err(js_err)?;
     host.set(
         "parseJSONBuffer",
-        Function::new(
-            ctx.clone(),
-            |ctx: Ctx<'js>, bytes: TypedArray<'js, u8>| {
-                let bytes = unsafe { bytes.as_bytes() }.unwrap_or_default().to_vec();
-                let text = String::from_utf8_lossy(&bytes).into_owned();
-                ctx.json_parse(text)
-            },
-        )
+        Function::new(ctx.clone(), |ctx: Ctx<'js>, bytes: TypedArray<'js, u8>| {
+            let bytes = unsafe { bytes.as_bytes() }.unwrap_or_default().to_vec();
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            ctx.json_parse(text)
+        })
         .map_err(js_err)?,
     )
     .map_err(js_err)?;
@@ -717,7 +711,10 @@ mod tests {
         assert!(ext.call("searchTracks", &[Json::from("Tapes")]).is_err());
         let pending = ext.unanswered_requests();
         assert_eq!(pending.len(), 1);
-        assert_eq!(pending[0].1.url, "https://api.example.test/v1/search?q=Tapes");
+        assert_eq!(
+            pending[0].1.url,
+            "https://api.example.test/v1/search?q=Tapes"
+        );
         assert_eq!(pending[0].1.method, "GET");
 
         // Dart answers it, and the call is replayed: the same request is
@@ -737,7 +734,9 @@ mod tests {
 
     #[test]
     fn a_script_that_never_registers_is_rejected() {
-        let err = Extension::load(MANIFEST, "var x = 1;").err().expect("rejected");
+        let err = Extension::load(MANIFEST, "var x = 1;")
+            .err()
+            .expect("rejected");
         assert!(matches!(err, RuntimeError::NotRegistered));
     }
 

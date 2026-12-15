@@ -107,7 +107,13 @@ impl ByteCache {
         // Restore pinned entries least-recent-first so their order is unchanged.
         for (k, e) in held.into_iter().rev() {
             self.entries.put(k, e);
-            self.entries.demote(&self.entries.peek_lru().map(|(k, _)| k.clone()).unwrap_or_default());
+            self.entries.demote(
+                &self
+                    .entries
+                    .peek_lru()
+                    .map(|(k, _)| k.clone())
+                    .unwrap_or_default(),
+            );
         }
         match victim {
             Some((k, e)) => {

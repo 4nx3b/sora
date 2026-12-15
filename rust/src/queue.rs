@@ -110,7 +110,10 @@ impl Queue {
     /// queue screen shows what will actually play next rather than the
     /// insertion order.
     pub fn in_order(&self) -> Vec<&Track> {
-        self.order.iter().filter_map(|&i| self.tracks.get(i)).collect()
+        self.order
+            .iter()
+            .filter_map(|&i| self.tracks.get(i))
+            .collect()
     }
 
     /// Jump to a position in the *play order* (what the queue screen shows).
@@ -282,7 +285,11 @@ mod tests {
         let mut q = Queue::new();
         q.set(tracks(6), 3);
         q.set_shuffle(true, 42);
-        assert_eq!(q.current().unwrap().id, "t3", "the song playing does not change");
+        assert_eq!(
+            q.current().unwrap().id,
+            "t3",
+            "the song playing does not change"
+        );
         let mut seen = vec![q.current().unwrap().id.clone()];
         while let Some(t) = q.next() {
             seen.push(t.id.clone());

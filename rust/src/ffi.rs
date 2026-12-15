@@ -81,10 +81,7 @@ pub fn dispatch(method: &str, a: &Value) -> Result<Value, String> {
         "set_sleep_at_end_of_track" => to(api::set_sleep_at_end_of_track()),
         "cancel_sleep_timer" => to(api::cancel_sleep_timer()),
         "sleep_timer" => to(api::sleep_timer()),
-        "sleep_check" => to(api::sleep_check(
-            arg(a, "now_ms")?,
-            arg(a, "track_ended")?,
-        )),
+        "sleep_check" => to(api::sleep_check(arg(a, "now_ms")?, arg(a, "track_ended")?)),
         "set_tuning" => to(api::set_tuning(
             arg(a, "speed")?,
             arg(a, "pitch_semitones")?,
@@ -141,15 +138,70 @@ pub fn dispatch(method: &str, a: &Value) -> Result<Value, String> {
         "active_lyric_line" => to(api::active_lyric_line(arg(a, "position_ms")?)),
         "timecode" => to(api::timecode(arg(a, "ms")?)),
         // providers and network
-        "set_provider_enabled" => to(api::set_provider_enabled(
-            arg(a, "kind")?,
-            arg(a, "on")?,
-        )),
+        "set_provider_enabled" => to(api::set_provider_enabled(arg(a, "kind")?, arg(a, "on")?)),
         "enabled_providers" => to(api::enabled_providers()),
         "set_offline" => to(api::set_offline(arg(a, "offline")?)),
         "search_http_request" => to(api::search_http_request(arg(a, "query")?)),
         "player_http_request" => to(api::player_http_request(arg(a, "video_id")?)),
         "resolve_stream" => to(api::resolve_stream(arg(a, "body")?)),
+        // the FEATURES.md backlog: providers, suggestions, lyrics sources,
+        // preload, audio lab, export
+        "suggestions_request" => to(api::suggestions_request(arg(a, "query")?)),
+        "parse_suggestions" => to(api::parse_suggestions(arg(a, "body")?)),
+        "set_provider_order" => to(api::set_provider_order(arg(a, "order")?)),
+        "jiosaavn_search_request" => to(api::jiosaavn_search_request(arg(a, "query")?)),
+        "parse_jiosaavn_search" => to(api::parse_jiosaavn_search(arg(a, "body")?)),
+        "jiosaavn_song_request" => to(api::jiosaavn_song_request(arg(a, "song_id")?)),
+        "jiosaavn_media_url" => to(api::jiosaavn_media_url(arg(a, "body")?)),
+        "set_soundcloud_client_id" => to(api::set_soundcloud_client_id(arg(a, "client_id")?)),
+        "soundcloud_search_request" => to(api::soundcloud_search_request(arg(a, "query")?)),
+        "parse_soundcloud_search" => to(api::parse_soundcloud_search(arg(a, "body")?)),
+        "soundcloud_streams_request" => to(api::soundcloud_streams_request(arg(a, "track_id")?)),
+        "soundcloud_parse_streams" => to(api::soundcloud_parse_streams(arg(a, "body")?)),
+        "set_lyrics_tokens" => to(api::set_lyrics_tokens(
+            arg(a, "musixmatch")?,
+            arg(a, "genius")?,
+        )),
+        "kugou_search_request" => to(api::kugou_search_request(
+            arg(a, "keyword")?,
+            arg(a, "duration_ms")?,
+        )),
+        "parse_kugou_candidates" => to(api::parse_kugou_candidates(arg(a, "xml")?)),
+        "kugou_download_request" => to(api::kugou_download_request(
+            arg(a, "candidate")?,
+            arg(a, "keyword")?,
+        )),
+        "kugou_to_lrc" => to(api::kugou_to_lrc(arg(a, "krc")?)),
+        "musixmatch_matcher_request" => to(api::musixmatch_matcher_request(
+            arg(a, "title")?,
+            arg(a, "artist")?,
+        )),
+        "musixmatch_richsync_request" => to(api::musixmatch_richsync_request(arg(a, "track_id")?)),
+        "musixmatch_lyrics_request" => to(api::musixmatch_lyrics_request(
+            arg(a, "title")?,
+            arg(a, "artist")?,
+        )),
+        "musixmatch_track_id" => to(api::musixmatch_track_id(arg(a, "body")?)),
+        "musixmatch_richsync" => to(api::musixmatch_richsync(arg(a, "body")?)),
+        "musixmatch_plain_lyrics" => to(api::musixmatch_plain_lyrics(arg(a, "body")?)),
+        "genius_search_request" => to(api::genius_search_request(arg(a, "query")?)),
+        "genius_hits" => to(api::genius_hits(arg(a, "body")?)),
+        "genius_page_request" => to(api::genius_page_request(arg(a, "url")?)),
+        "genius_extract_lyrics" => to(api::genius_extract_lyrics(arg(a, "html")?)),
+        "preload_plan" => to(api::preload_plan(
+            arg(a, "duration_ms")?,
+            arg(a, "position_ms")?,
+        )),
+        "analyze_pcm" => to(api::analyze_pcm(
+            arg(a, "pcm")?,
+            arg(a, "channels")?,
+            arg(a, "sample_rate")?,
+        )),
+        "analyze_file" => to(api::analyze_file(arg(a, "bytes")?)),
+        "parse_autoeq" => to(api::parse_autoeq(arg(a, "graphic_eq_line")?)),
+        "remux_webm" => to(api::remux_webm(arg(a, "webm")?, arg(a, "tags")?)),
+        "flac_from_mp4" => to(api::flac_from_mp4(arg(a, "mp4")?)),
+        "tag_mp4_file" => to(api::tag_mp4_file(arg(a, "bytes")?, arg(a, "tags")?)),
         // extensions (Mornye plugins)
         "ext_load" => {
             let manifest: String = arg(a, "manifest_json")?;
@@ -283,7 +335,8 @@ mod tests {
 
     #[test]
     fn a_stateless_method_returns_ok() {
-        let reply: Value = serde_json::from_str(&call_json("timecode", r#"{"ms": 65000}"#)).unwrap();
+        let reply: Value =
+            serde_json::from_str(&call_json("timecode", r#"{"ms": 65000}"#)).unwrap();
         assert_eq!(reply["ok"], "1:05");
     }
 
@@ -299,8 +352,11 @@ mod tests {
 
     #[test]
     fn calling_a_missing_extension_is_an_error() {
-        let reply: Value =
-            serde_json::from_str(&call_json("ext_call", r#"{"id": 999, "method": "searchTracks"}"#)).unwrap();
+        let reply: Value = serde_json::from_str(&call_json(
+            "ext_call",
+            r#"{"id": 999, "method": "searchTracks"}"#,
+        ))
+        .unwrap();
         assert!(reply["err"].as_str().unwrap().contains("999"));
     }
 

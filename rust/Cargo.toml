@@ -24,6 +24,18 @@ http = "1.4"
 url = "2.5"
 # The extension runtime runs Mornye's plugin JavaScript, at Mornye's pin.
 rquickjs = "=0.15.0"
+# ── the provider backlog (FEATURES.md) ──
+# JioSaavn's encrypted media URLs: DES-ECB with the key every JioSaavn client
+# uses (b"38346591"); the crate does the block function, ECB is a plain loop.
+des = "0.9"
+# KuGou's .krc lyrics arrive XOR'd then gzipped.
+flate2 = "1"
+# JioSaavn's encrypted_media_url is base64 ciphertext.
+base64 = "0.22"
+# Audio analysis (FEATURES.md, Audio Lab): decoding cached/downloaded files to
+# PCM. isomp4+aac covers YouTube's m4a streams, mp3 and flac round it out;
+# the default formats (ogg/vorbis, wav, mkv, pcm, adpcm) stay on.
+symphonia = { version = "0.5.4", features = ["isomp4", "aac", "mp3"] }
 
 # rquickjs-sys ships no bindings for Android, so generate them there (as
 # Mornye does; CI installs libclang-dev). Host builds keep the prebuilt ones.

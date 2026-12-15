@@ -86,7 +86,10 @@ fn parse_timestamp(tag: &str) -> Option<u64> {
     if parts.len() < 2 || parts.len() > 4 {
         return None;
     }
-    if !parts.iter().all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())) {
+    if !parts
+        .iter()
+        .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+    {
         return None;
     }
     let nums: Vec<u64> = parts.iter().filter_map(|p| p.parse().ok()).collect();
@@ -187,7 +190,11 @@ mod tests {
         assert_eq!(l.active_index(10_000), Some(0), "exactly on a line");
         assert_eq!(l.active_index(19_999), Some(0));
         assert_eq!(l.active_index(20_000), Some(1));
-        assert_eq!(l.active_index(999_999), Some(2), "past the end holds the last");
+        assert_eq!(
+            l.active_index(999_999),
+            Some(2),
+            "past the end holds the last"
+        );
     }
 
     #[test]

@@ -126,7 +126,12 @@ mod tests {
     #[test]
     fn exact_title_outranks_a_substring() {
         let exact = track("Paper Lanterns", "Hana Oyama", 200_000, "a");
-        let partial = track("Paper Lanterns (Live at Koenji)", "Hana Oyama", 240_000, "a");
+        let partial = track(
+            "Paper Lanterns (Live at Koenji)",
+            "Hana Oyama",
+            240_000,
+            "a",
+        );
         assert!(score("paper lanterns", &exact) > score("paper lanterns", &partial));
     }
 

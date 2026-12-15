@@ -4,8 +4,8 @@
 
 //! The installed extension manifest contract, independent of JavaScript execution.
 
-use super::storage::valid_extension_id;
 use super::policy::GrantedOrigin;
+use super::storage::valid_extension_id;
 use super::url::UrlParts;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
