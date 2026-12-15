@@ -1,7 +1,7 @@
 name: sora
 description: A music player. Flutter for interface and motion, Rust for the heavy work.
 publish_to: "none"
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   # Color.withValues and Color.r/g/b arrived in Flutter 3.27 (Dart 3.6).
@@ -20,6 +20,9 @@ dependencies:
   path_provider: ^2.1.4
   # Sends the requests Rust builds (rust/src/api.rs network section).
   http: ^1.2.2
+  # Unzips Mornye `.mornye-ext` extension packages (repositories, above) so a
+  # registry entry can be installed. Same reader Mornye's Flutter side uses.
+  archive: ^4.6.0
   # Audio output and the OS media session. The decode/stream planning is Rust's;
   # this is the platform sink and the notification/lockscreen controls.
   just_audio: ^0.9.40

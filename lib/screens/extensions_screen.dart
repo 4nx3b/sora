@@ -1,4 +1,5 @@
-/// Settings > Sources > Extensions: install, list and remove Mornye plugins.
+/// Settings > Sources > Extensions: Mornye plugins — install by URL, browse
+/// a repository's registry.json, list and remove what is installed.
 library;
 
 import 'package:flutter/widgets.dart';
@@ -6,9 +7,11 @@ import 'package:flutter/widgets.dart';
 import '../app.dart' show kBottomInset;
 import '../design/theme.dart';
 import '../design/tokens.dart';
+import '../net/extension_repo.dart';
 import '../state/extensions_state.dart';
 import '../ui/controls.dart';
 import '../ui/icons.dart';
+import '../ui/icons_extra.dart';
 import 'queue_move_button.dart';
 
 class ExtensionsScreen extends StatefulWidget {
@@ -25,8 +28,13 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
       widget.controller ?? ExtensionsController.instance;
   final _manifest = TextEditingController();
   final _script = TextEditingController();
+  final _repo = TextEditingController();
   final _manifestFocus = FocusNode();
   final _scriptFocus = FocusNode();
+  final _repoFocus = FocusNode();
+
+  /// The registry of the last browse, held until the screen closes.
+  ExtensionRegistry? _registry;
 
   @override
   void initState() {
@@ -38,8 +46,10 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
   void dispose() {
     _manifest.dispose();
     _script.dispose();
+    _repo.dispose();
     _manifestFocus.dispose();
     _scriptFocus.dispose();
+    _repoFocus.dispose();
     super.dispose();
   }
 
@@ -49,6 +59,16 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
       _manifest.clear();
       _script.clear();
     }
+  }
+
+  Future<void> _browse() async {
+    final registry = await _ext.addRepository(_repo.text);
+    if (!mounted) return;
+    setState(() => _registry = registry);
+  }
+
+  Future<void> _installEntry(RegistryEntry entry) async {
+    await _ext.installEntry(entry);
   }
 
   @override
@@ -71,7 +91,9 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                 children: [
                   Text(
                     'Extensions are Mornye plugins: a manifest and one script. '
-                    'They run in a sandboxed JavaScript runtime inside the core.',
+                    'They run in a sandboxed JavaScript runtime inside the core. '
+                    'Browse a repository to install the same packages Mornye '
+                    'offers.',
                     style: theme.type.md.copyWith(color: c.text2),
                   ),
                   if (!_ext.available) ...[
@@ -105,7 +127,86 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
                   ),
                   const SizedBox(height: Space.x6),
                   SettingGroup(
-                    title: 'Install',
+                    title: 'Repositories',
+                    note: "A registry.json URL, as Mornye's Repo tab uses.",
+                    children: [
+                      _UrlField(
+                        label: 'Repository URL (registry.json)',
+                        controller: _repo,
+                        focusNode: _repoFocus,
+                      ),
+                      SettingRow(
+                        label: _ext.busy
+                            ? 'Fetching\u2026'
+                            : 'Browse repository',
+                        description:
+                            'Lists the extensions the registry offers.',
+                        onTap: _ext.busy || _repo.text.trim().isEmpty
+                            ? null
+                            : _browse,
+                      ),
+                    ],
+                  ),
+                  if (_registry != null) ...[
+                    const SizedBox(height: Space.x6),
+                    SettingGroup(
+                      title:
+                          _registry!.name.isEmpty ? 'Registry' : _registry!.name,
+                      children: [
+                        if (_registry!.entries.isEmpty)
+                          const SettingRow(
+                            label:
+                                'No installable extensions in this registry',
+                          ),
+                        for (final entry in _registry!.entries)
+                          SettingRow(
+                            label: entry.label,
+                            description: [
+                              if (entry.version.isNotEmpty)
+                                'v${entry.version}',
+                              if (entry.description != null &&
+                                  entry.description!.isNotEmpty)
+                                entry.description,
+                              if (entry.category != null &&
+                                  entry.category!.isNotEmpty)
+                                entry.category,
+                            ].join(' \u00b7 '),
+                            trailing: QueueMoveButton(
+                              icon: SoraIconsExtra.download,
+                              label: 'Install ${entry.label}',
+                              onPressed: _ext.busy || !_ext.available
+                                  ? null
+                                  : () => _installEntry(entry),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                  if (_ext.repos.isNotEmpty) ...[
+                    const SizedBox(height: Space.x6),
+                    SettingGroup(
+                      title: 'Saved repositories',
+                      children: [
+                        for (final url in _ext.repos)
+                          SettingRow(
+                            label: url,
+                            description:
+                                'Kept and re-browsable after a restart.',
+                            trailing: QueueMoveButton(
+                              icon: SoraIcons.close,
+                              label: 'Remove $url',
+                              onPressed: () {
+                                _ext.removeRepository(url);
+                                if (mounted) setState(() {});
+                              },
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: Space.x6),
+                  SettingGroup(
+                    title: 'Install directly',
                     children: [
                       _UrlField(
                         label: 'Manifest URL (manifest.json)',
