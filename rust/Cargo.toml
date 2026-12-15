@@ -24,6 +24,8 @@ lru = "0.12"
 # at the versions Mornye's workspace pins.
 http = "1.4"
 url = "2.5"
+# The extension runtime runs Mornye's plugin JavaScript, at Mornye's pin.
+rquickjs = "=0.15.0"
 
 [dev-dependencies]
 
