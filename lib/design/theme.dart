@@ -305,11 +305,13 @@ class SoraTheme extends InheritedWidget {
     Color? tint,
     double tintStrength = 0.6,
     double radiusScale = 1.0,
+    bool glow = true,
     required super.child,
   })  : type = SoraTypography(colors.text, systemFont: mode == ThemeMode.ios),
         glassTint = _resolvedGlassTint(tint, tintStrength),
         glassTintStrength = tintStrength,
-        glassRadiusScale = radiusScale;
+        glassRadiusScale = radiusScale,
+        glassGlow = glow;
 
   final SoraColors colors;
   final SoraTypography type;
@@ -329,6 +331,11 @@ class SoraTheme extends InheritedWidget {
   /// How round the iOS style's glass panels are, as a multiple of the
   /// radius each surface asks for (0.5–1.75).
   final double glassRadiusScale;
+
+  /// Whether the iOS style's card surfaces carry the glow of Liquid Glass
+  /// — the luminous rim and soft outer light the style's settings cards
+  /// draw (Settings > Appearance > Liquid glass > Glow).
+  final bool glassGlow;
 
   /// The tint `Glass` gets for a user's colour and strength: none while no
   /// colour is chosen, the colour at the strength's alpha otherwise.

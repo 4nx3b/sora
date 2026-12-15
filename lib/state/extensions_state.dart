@@ -29,6 +29,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import '../bridge/models.dart';
 import '../bridge/native_core.dart';
 import '../bridge/sora_core.dart';
 import '../net/extension_repo.dart';
@@ -379,6 +380,155 @@ class ExtensionsController extends ChangeNotifier {
     await dir.create(recursive: true);
     await File('${dir.path}/manifest.json').writeAsString(pair.$1);
     await File('${dir.path}/main.js').writeAsString(pair.$2);
+  }
+
+  // ── the provider bridge: what makes an installed plugin DO something ──
+
+  /// Runs one provider method on one plugin, serving its network on the way.
+  ///
+  /// The plugin's `http`/`fetch` calls are queued inside the core (Rust opens
+  /// no sockets); a call that needs the network fails with the requests
+  /// pending. This pump serves those requests over Dart's own HTTP client —
+  /// so the system proxy and certificates apply — and replays the call,
+  /// until it completes or stops asking for anything new. Null when the
+  /// method fails outright or the network cannot be served.
+  Future<Object?> _pump(int id, String method, List<Object?> args) async {
+    final native = _native;
+    if (native == null) return null;
+    Object? result;
+    for (var round = 0; round < 8; round++) {
+      try {
+        result = native.invokeRaw('ext_call', {
+          'id': id,
+          'method': method,
+          'args': args,
+        });
+      } on Object {
+        // The call failed — the plugin's own error, or the
+        // not-answered-yet network error. The pending check below decides
+        // which.
+        result = null;
+      }
+      final pending = _unanswered(native, id);
+      if (pending.isEmpty) return result;
+      for (final request in pending) {
+        final reply = await _sendPluginRequest(request);
+        native.invokeRaw('ext_reply', {
+          'id': id,
+          'index': (request['index'] as num).toInt(),
+          'reply': reply,
+        });
+      }
+      // Replayed with the network served; the loop runs the call again.
+    }
+    return result;
+  }
+
+  /// The requests the plugin is still waiting on, as the core reports them.
+  List<Map<Object?, Object?>> _unanswered(NativeCore native, int id) {
+    try {
+      final list = native.invokeRaw('ext_pending_requests', {'id': id});
+      return (list as List<Object?>? ?? const [])
+          .whereType<Map<Object?, Object?>>()
+          .toList(growable: false);
+    } on Object {
+      return const [];
+    }
+  }
+
+  /// One plugin request over Dart's HTTP client, as the reply the core hands
+  /// the plugin: `{"status", "headers", "body"}`, or `{"error"}` when the
+  /// request could not be made at all.
+  Future<String> _sendPluginRequest(Map<Object?, Object?> request) async {
+    try {
+      final url = Uri.parse((request['url'] ?? '') as String);
+      final method = ((request['method'] ?? 'GET') as String).toUpperCase();
+      final body = (request['body'] ?? '') as String;
+      final userAgent = (request['user_agent'] ?? '') as String;
+      final outgoing = http.Request(method, url);
+      for (final pair in (request['headers'] ?? const []) as List<Object?>) {
+        if (pair is List && pair.length == 2) {
+          outgoing.headers[pair[0].toString()] = pair[1].toString();
+        }
+      }
+      if (userAgent.isNotEmpty && !outgoing.headers.containsKey('user-agent')) {
+        outgoing.headers['user-agent'] = userAgent;
+      }
+      if (body.isNotEmpty && method != 'GET' && method != 'DELETE') {
+        outgoing.body = body;
+      }
+      final streamed =
+          await _http.send(outgoing).timeout(const Duration(seconds: 20));
+      final response = await http.Response.fromStream(streamed)
+          .timeout(const Duration(seconds: 20));
+      return jsonEncode({
+        'status': response.statusCode,
+        'headers': response.headers,
+        'body': utf8.decode(response.bodyBytes, allowInvalid: true),
+      });
+    } on Object catch (e) {
+      return jsonEncode({'error': 'request failed: $e'});
+    }
+  }
+
+  /// Every installed plugin's tracks for [query], as sora tracks. A plugin
+  /// that fails, or has no `searchTracks`, contributes nothing: an extension
+  /// that cannot answer is skipped, not fatal.
+  Future<List<Track>> searchTracks(String query) async {
+    final out = <Track>[];
+    for (final ext in List<InstalledExtension>.of(_items)) {
+      final result = await _pump(ext.id, 'searchTracks', [query]);
+      if (result is! Map<Object?, Object?>) continue;
+      final tracks = result['tracks'];
+      if (tracks is! List<Object?>) continue;
+      for (final track in tracks.whereType<Map<Object?, Object?>>()) {
+        final extId = track['id']?.toString();
+        if (extId == null || extId.isEmpty) continue;
+        out.add(Track(
+          id: 'ext:${ext.slug}:$extId',
+          title: track['name']?.toString() ?? 'Untitled',
+          artist: track['artists']?.toString() ?? '',
+          durationMs: (track['duration_ms'] as num?)?.toInt() ?? 0,
+          provider: ext.slug,
+          album: track['album_name']?.toString(),
+          artworkUrl: track['cover_url']?.toString(),
+        ));
+      }
+    }
+    return out;
+  }
+
+  /// The stream to play for one extension track, when its plugin names one
+  /// (`getTrack` → a playable `external_urls`/`preview_url`). Null when the
+  /// plugin offers no direct URL for it.
+  Future<AudioFormat?> resolve(Track track) async {
+    if (!track.id.startsWith('ext:')) return null;
+    final parts = track.id.split(':');
+    if (parts.length < 3) return null;
+    final slug = parts[1];
+    final extId = parts.sublist(2).join(':');
+    InstalledExtension? ext;
+    for (final e in _items) {
+      if (e.slug == slug) {
+        ext = e;
+        break;
+      }
+    }
+    if (ext == null) return null;
+    final result = await _pump(ext.id, 'getTrack', [extId]);
+    if (result is! Map<Object?, Object?>) return null;
+    for (final key in ['external_urls', 'preview_url', 'url']) {
+      final value = result[key];
+      if (value is String && value.startsWith('http')) {
+        return AudioFormat(
+          itag: 0,
+          mime: 'audio/mpeg',
+          bitrateBps: 0,
+          url: value,
+        );
+      }
+    }
+    return null;
   }
 
   /// The manifest and script inside a `.mornye-ext`/`.sflx` package: a zip whose

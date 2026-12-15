@@ -18,7 +18,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use rquickjs::{Context, Function, Object, Runtime, Value};
+use rquickjs::{Context, Ctx, Function, Object, Runtime, TypedArray, Value};
 use serde_json::{Map, Value as Json};
 
 use super::manifest::ExtensionManifest;
@@ -44,6 +44,17 @@ pub enum RuntimeError {
 }
 
 /// Everything the host keeps for one loaded extension.
+/// One plugin request, as Dart needs to replay it: the content of the call
+/// the plugin made to `host.request`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct RequestKey {
+    url: String,
+    method: String,
+    body: String,
+    headers: Vec<(String, String)>,
+    user_agent: String,
+}
+
 #[derive(Default)]
 pub struct HostState {
     /// `storage.get/set/remove`, and `credentials.*` under a separate key space.
@@ -56,6 +67,12 @@ pub struct HostState {
     pub requests: Vec<PendingRequest>,
     /// Replies Dart has already provided, keyed by request index.
     pub replies: HashMap<usize, String>,
+    /// Replies Dart has already provided, keyed by the request they answer.
+    /// A provider call is *replayed* once its network is served (the call runs
+    /// again from the top and the same requests are made again), so a request
+    /// is answered by its own content rather than by its position in the
+    /// queue, which shifts on every replay.
+    pub answered: HashMap<RequestKey, String>,
 }
 
 const LOG_CAPACITY: usize = 200;
@@ -67,6 +84,21 @@ impl HostState {
         }
         self.logs.push(line);
     }
+}
+
+/// The reply Dart hands back for one plugin request: the HTTP status, the
+/// response headers, and the body as text. Serialized from the Dart side as
+/// `ext_reply`'s `reply` argument.
+#[derive(Debug, Clone, serde::Deserialize)]
+struct ReplyJson {
+    #[serde(default)]
+    status: u16,
+    #[serde(default)]
+    headers: HashMap<String, String>,
+    #[serde(default)]
+    body: String,
+    #[serde(default)]
+    error: Option<String>,
 }
 
 /// A loaded extension: its manifest, its QuickJS context and its host state.
@@ -193,6 +225,50 @@ impl Extension {
     /// Requests the plugin made that Dart has not answered yet.
     pub fn pending_requests(&self) -> Vec<PendingRequest> {
         self.state.lock().expect("host state").requests.clone()
+    }
+
+    /// The requests still waiting for Dart, each with its index in the log:
+    /// `(index, request)`. A request whose content is already answered is
+    /// not waiting — the next replay of the call will be served from the
+    /// store, so Dart only sees genuinely new network.
+    pub fn unanswered_requests(&self) -> Vec<(usize, PendingRequest)> {
+        let guard = self.state.lock().expect("host state");
+        guard
+            .requests
+            .iter()
+            .enumerate()
+            .filter(|(_, request)| {
+                !guard.answered.contains_key(&RequestKey {
+                    url: request.url.clone(),
+                    method: request.method.clone(),
+                    body: request.body.clone(),
+                    headers: request.headers.clone(),
+                    user_agent: request.user_agent.clone(),
+                })
+            })
+            .map(|(index, request)| (index, request.clone()))
+            .collect()
+    }
+
+    /// Answers every request the plugin has made with this exact content,
+    /// by the index it was logged at. The reply is the JSON Dart built for
+    /// it: `{"status", "headers", "body"}` or `{"error"}`. False when the
+    /// index is not in the log.
+    pub fn provide_reply(&self, index: usize, reply: String) -> bool {
+        let mut guard = self.state.lock().expect("host state");
+        let Some(request) = guard.requests.get(index) else {
+            return false;
+        };
+        let key = RequestKey {
+            url: request.url.clone(),
+            method: request.method.clone(),
+            body: request.body.clone(),
+            headers: request.headers.clone(),
+            user_agent: request.user_agent.clone(),
+        };
+        guard.replies.insert(index, reply.clone());
+        guard.answered.insert(key, reply);
+        true
     }
 
     pub fn logs(&self) -> Vec<String> {
@@ -471,26 +547,109 @@ fn install_host<'js>(
             move |url: String,
                   method: String,
                   body: String,
-                  headers: HashMap<String, String>,
+                  headers: Object<'js>,
                   _has_body: bool,
                   user_agent: String,
-                  _fetch: bool| {
-                let mut guard = request_state.lock().expect("host state");
-                let index = guard.requests.len();
-                guard.requests.push(PendingRequest {
-                    url,
-                    method,
-                    body,
-                    headers: headers.into_iter().collect(),
-                    user_agent,
+                  fetch: bool|
+                  -> rquickjs::Result<Object<'js>> {
+                let js_ctx = headers.ctx().clone();
+                let header_list = headers
+                    .props::<String, String>()
+                    .collect::<rquickjs::Result<Vec<(String, String)>>>()
+                    .unwrap_or_default();
+                let key = RequestKey {
+                    url: url.clone(),
+                    method: method.clone(),
+                    body: body.clone(),
+                    headers: header_list.clone(),
+                    user_agent: user_agent.clone(),
+                };
+                let answer = request_state
+                    .lock()
+                    .expect("host state")
+                    .answered
+                    .get(&key)
+                    .cloned();
+                let reply = match answer {
+                    Some(reply) => reply,
+                    None => {
+                        // Not answered yet: record it for Dart to send, and
+                        // hand the plugin a plain error rather than a
+                        // half-built response. The call is replayed from the
+                        // top once Dart has answered, and lands here again.
+                        request_state
+                            .lock()
+                            .expect("host state")
+                            .requests
+                            .push(PendingRequest {
+                                url,
+                                method,
+                                body,
+                                headers: header_list,
+                                user_agent,
+                            });
+                        let object = Object::new(js_ctx)?;
+                        object.set("error", "request not answered yet")?;
+                        return Ok(object);
+                    }
+                };
+                // The reply the plugin asked for exists: hand it over as
+                // Mornye's own host does — status, headers, and the body as
+                // text (or as a byte array on the `fetch` path).
+                let parsed: ReplyJson = serde_json::from_str(&reply).unwrap_or(ReplyJson {
+                    status: 0,
+                    headers: HashMap::new(),
+                    body: String::new(),
+                    error: Some("reply could not be read".to_owned()),
                 });
-                match guard.replies.get(&index) {
-                    Some(reply) => reply.clone(),
-                    // Dart answers asynchronously; until then the plugin sees a
-                    // plain error rather than a half-built response.
-                    None => serde_json::json!({ "error": "request not answered yet" })
-                        .to_string(),
+                let object = Object::new(js_ctx.clone())?;
+                if let Some(error) = parsed.error {
+                    object.set("error", error)?;
+                    return Ok(object);
                 }
+                let ok = (200..300).contains(&parsed.status);
+                object.set("status", parsed.status)?;
+                object.set("ok", ok)?;
+                object.set("url", key.url.clone())?;
+                let header_object = Object::new(js_ctx.clone())?;
+                for (name, value) in &parsed.headers {
+                    header_object.set(name.as_str(), value.as_str())?;
+                }
+                object.set("headers", header_object)?;
+                if fetch {
+                    object.set("statusText", if ok { "OK" } else { "Error" })?;
+                    let bytes = parsed.body.as_bytes().to_vec();
+                    object.set(
+                        "bytes",
+                        TypedArray::<u8>::new_copy(js_ctx.clone(), bytes)?,
+                    )?;
+                } else {
+                    object.set("statusCode", parsed.status)?;
+                    object.set("body", parsed.body)?;
+                }
+                Ok(object)
+            },
+        )
+        .map_err(js_err)?,
+    )
+    .map_err(js_err)?;
+    host.set(
+        "decodeBuffer",
+        Function::new(ctx.clone(), |bytes: TypedArray<'js, u8>| {
+            let bytes = unsafe { bytes.as_bytes() }.unwrap_or_default().to_vec();
+            String::from_utf8_lossy(&bytes).into_owned()
+        })
+        .map_err(js_err)?,
+    )
+    .map_err(js_err)?;
+    host.set(
+        "parseJSONBuffer",
+        Function::new(
+            ctx.clone(),
+            |ctx: Ctx<'js>, bytes: TypedArray<'js, u8>| {
+                let bytes = unsafe { bytes.as_bytes() }.unwrap_or_default().to_vec();
+                let text = String::from_utf8_lossy(&bytes).into_owned();
+                ctx.json_parse(text)
             },
         )
         .map_err(js_err)?,
@@ -532,6 +691,47 @@ mod tests {
         let track = &value["tracks"][0];
         assert_eq!(track["name"], "Harbour Tapes");
         assert_eq!(track["artists"], "Mera Low");
+    }
+
+    const NET_PLUGIN: &str = r#"
+        registerExtension({
+            searchTracks(query) {
+                const response = http.get("https://api.example.test/v1/search?q=" + query);
+                if (response.error !== undefined) throw response.error;
+                const data = JSON.parse(response.body);
+                return [{id: data.first, name: 'Net ' + data.first,
+                         artists: 'Piler', album_name: 'Wire', duration_ms: 1000,
+                         provider_id: 'fixture-net'}];
+            }
+        });
+    "#;
+
+    #[test]
+    fn network_is_queued_then_served_by_replay() {
+        let ext = Extension::load(MANIFEST, NET_PLUGIN).expect("plugin loads");
+
+        // First run: the plugin asks for the network, gets the
+        // not-answered-yet error, and the call fails — with the request
+        // logged for Dart.
+        assert!(ext.call("searchTracks", &[Json::from("Tapes")]).is_err());
+        let pending = ext.unanswered_requests();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].1.url, "https://api.example.test/v1/search?q=Tapes");
+        assert_eq!(pending[0].1.method, "GET");
+
+        // Dart answers it, and the call is replayed: the same request is
+        // now served from the store, so the search completes.
+        let (index, _) = pending[0].clone();
+        let reply = r#"{"status": 200, "headers": {"content-type": "application/json"}, "body": "{\"first\": \"11B\"}"}"#.to_owned();
+        assert!(ext.provide_reply(index, reply));
+        // Answered content no longer waits.
+        assert!(ext.unanswered_requests().is_empty());
+
+        let value = ext
+            .call("searchTracks", &[Json::from("Tapes")])
+            .expect("replayed search runs");
+        assert_eq!(value["tracks"][0]["name"], "Net 11B");
+        assert_eq!(value["tracks"][0]["artists"], "Piler");
     }
 
     #[test]

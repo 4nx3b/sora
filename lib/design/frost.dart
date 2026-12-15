@@ -7,9 +7,8 @@
 /// readback per unclipped use, which is why every one here is clipped.
 ///
 /// The iOS style does not use these at all — its glass is liquidum's own
-/// (lib/design/ios_glass.dart), whose standing surfaces read the constant
-/// band the shell paints for them (lib/app.dart) — so FrostPane itself
-/// defers when that style is up.
+/// (lib/design/ios_glass.dart), frosted straight over the scrolling pages
+/// with its face pinned — so FrostPane itself defers when that style is up.
 library;
 
 import 'dart:ui' as ui;

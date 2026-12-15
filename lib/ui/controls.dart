@@ -352,12 +352,14 @@ class SettingGroup extends StatelessWidget {
     final theme = SoraTheme.of(context);
     final c = theme.colors;
 
-    // In the iOS style the group is an opaque card, as UIKit's own settings
-    // lists draw them: glass belongs to the bars and the sheets, not to a
-    // list of cards that scrolls — a frosted panel per group was re-blurring
-    // the whole settings page on every scroll frame, which is what made it
-    // crawl. The card keeps the style's own corners, so the Liquid glass
-    // corner-radius setting still shapes it.
+    // In the iOS style the group is the old settings layout's glass card,
+    // drawn as it looked but not as it cost: no backdrop glass under the
+    // list (a frosted panel per group re-blurred the whole settings page on
+    // every scroll frame, and behind a settings list the blur was not
+    // visible anyway) — instead the card is opaque, carrying the Liquid
+    // Glass look itself: the style's own corners (the corner-radius setting
+    // still shapes it) and, when the glow is on, the luminous rim and soft
+    // outer light that glass casts. Glow off is the plain flat card.
     Widget Function(Widget) frame = (Widget body) => DecoratedBox(
           decoration: BoxDecoration(
             color: c.surfaceRaised,
@@ -372,10 +374,27 @@ class SettingGroup extends StatelessWidget {
       frame = (Widget body) => Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.x2),
             child: DecoratedBox(
+              // The glow, when up: a soft light the card casts outward —
+              // light in the light theme, the moonlit edge in the dark —
+              // plus the hairline rim that lights the glass's own edge.
               decoration: BoxDecoration(
                 color: c.surfaceRaised,
                 borderRadius: BorderRadius.circular(radius),
-                border: Border.all(color: c.border),
+                border: Border.all(
+                  color: theme.glassGlow
+                      ? c.text.withValues(alpha: theme.dark ? 0.22 : 0.14)
+                      : c.border,
+                ),
+                boxShadow: theme.glassGlow
+                    ? [
+                        BoxShadow(
+                          color: c.text.withValues(alpha: theme.dark ? 0.18 : 0.10),
+                          blurRadius: 18,
+                          spreadRadius: 0.5,
+                          offset: const Offset(0, 4),
+                        ),
+                      ]
+                    : null,
               ),
               child: body,
             ),

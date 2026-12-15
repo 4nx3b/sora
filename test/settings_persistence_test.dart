@@ -5,6 +5,8 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'dart:ui' show Color;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sora/bridge/models.dart';
 import 'package:sora/design/theme.dart';
@@ -52,6 +54,11 @@ void main() {
     c.setShowFormatBadge(true);
     c.setProviderEnabled('jiosaavn', true);
     c.setProviderEnabled('innertube', false);
+    // The Liquid Glass tuning, including the new glow toggle.
+    c.setGlassTintColor(const Color(0xFF007AFF));
+    c.setGlassTintStrength(0.8);
+    c.setGlassRadiusScale(1.5);
+    c.setGlassGlow(false);
     await c.persisted;
 
     // A restart: a new controller over the same file.
@@ -69,6 +76,10 @@ void main() {
     expect(back.providers['jiosaavn'], isTrue);
     expect(back.providers['innertube'], isFalse);
     expect(back.providers['local'], isTrue);
+    expect(back.glassTintColor, const Color(0xFF007AFF));
+    expect(back.glassTintStrength, 0.8);
+    expect(back.glassRadiusScale, 1.5);
+    expect(back.glassGlow, isFalse);
   });
 
   test('the styles the app no longer offers map onto what remains', () async {

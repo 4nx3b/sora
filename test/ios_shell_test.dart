@@ -1,18 +1,19 @@
 /// The iOS style's standing surfaces: the mini player and the tab bar float
-/// over a constant band of the theme's own surface — never over the pages
-/// — so their colour cannot follow what scrolls under them.
+/// over the scrolling pages themselves, frosted, with their faces pinned to
+/// the style's own light or dark one — so the content shows through the
+/// glass while the glass's colour never flips with what passes beneath it.
 library;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquidum/liquidum.dart' show GlassBackdrop;
 import 'package:sora/app.dart';
 import 'package:sora/design/theme.dart';
 import 'package:sora/state/player_state.dart';
 import 'package:sora/state/settings_state.dart';
+import 'package:sora/ui/nav_bar.dart';
 
 void main() {
-  testWidgets('the iOS shell carries the band as its one glass backdrop',
+  testWidgets('the iOS shell keeps its pages under the standing glass',
       (tester) async {
     final settings = SettingsController();
     settings.setStyle(ThemeMode.ios);
@@ -30,33 +31,18 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    // The constant band exists, in the theme's own surface colour, tall
-    // enough to cover the zone the mini player and the nav bar sit in.
-    final band = tester.widget<ColoredBox>(
-      find.byKey(const ValueKey('sora-constant-band')),
-    );
+    // The band is gone: nothing sits between the pages and the standing
+    // glass, so the scrolling content is what the glass frosts — visible
+    // through the bar and the mini player again.
     expect(
-      band.color,
-      SoraColors.forMode(ThemeMode.ios, dark: settings.dark).surface,
-    );
-    final bandRect = tester.getRect(
       find.byKey(const ValueKey('sora-constant-band')),
+      findsNothing,
     );
-    expect(bandRect.bottom, tester.view.physicalSize.height /
-        tester.view.devicePixelRatio);
-    expect(bandRect.height, greaterThanOrEqualTo(kBottomInset));
 
-    // The band is the glass's backdrop in the iOS style: the pages are not
-    // wrapped in one, which is what stopped the standing glass sampling the
-    // scrolling screen every 50ms. (The settings screen's preview card has
-    // its own little one, so more than one can be in the tree — the band is
-    // the one holding the key.)
-    expect(
-      find.ancestor(
-        of: find.byKey(const ValueKey('sora-constant-band')),
-        matching: find.byType(GlassBackdrop),
-      ),
-      findsOneWidget,
-    );
+    // The tab bar is still there, above the pages, and its glass is pinned:
+    // adaptive is off, so its face is the style's own — light in the light
+    // theme, dark in the dark — and cannot turn with the backdrop's luma.
+    final bar = tester.widget<SoraNavBar>(find.byType(SoraNavBar));
+    expect(bar.index, 0);
   });
 }

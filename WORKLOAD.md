@@ -173,3 +173,42 @@ The six gaps under the fold above round two still stand, in that order.
   verified inside. The fix cycle: WidgetsApp's scrollBehavior, the awaited
   adoptions, the stray comment, then the Offstage fix and the truer bounce
   measurement.
+
+## Round five: the glass sees through again, the plugins answer, the settings card glows
+
+What the device showed after round four, and what this round does about it:
+
+- **The content no longer showed behind the navigation bar and the mini
+  player.** The constant band round four put under them was an opaque strip,
+  which hid the scrolling pages from the glass. It is gone: the standing
+  glass frosts the pages themselves again (content visible through the
+  blur), while each surface's *face* stays pinned to the style's own light
+  or dark one (`adaptive: false`), so the bar's colour is constant per
+  theme — the two asks meet: see-through glass, constant colour.
+- **An extension installed from a file did nothing.** It never could: the
+  plugin loaded but nothing called it, and its `http`/`fetch` calls were
+  queued forever (the runtime had no way for Dart to answer them, and the
+  host returned the reply as a JSON string where Mornye's prelude expects
+  an object). This round builds the missing half:
+  - the runtime answers a request **by its content** — a replay of the
+    provider call is served from the answered store — and hands the reply
+    over as Mornye's own host does (status/headers/body, a byte array on
+    the `fetch` path, with `decodeBuffer`/`parseJSONBuffer` to read it);
+  - `ext_pending_requests` reports only the still-unanswered, each with
+    its log index, and the new `ext_reply` answers them;
+  - a Dart pump replays the call, sending each pending request over the
+    platform HTTP client, until it stops asking for new network;
+  - the plugin's `searchTracks` joins the app's search results
+    (`ext:<slug>:<id>` tracks), and the player asks its plugin for the
+    stream (`getTrack` → `external_urls`/`preview_url`).
+- **The settings layout**: the old glass card is back as it looked but not
+  as it cost — opaque, with the Liquid Glass corner radius and, on by
+  default, the glow (a luminous rim and the soft outer light), and a new
+  **Glow** toggle (Settings > Appearance > Liquid glass > Glow) to turn
+  that glow off for the flat card. No backdrop glass is rendered behind
+  the list; it was invisible there and it is what made the page crawl.
+
+Tests: the replay protocol in `rust/src/extensions/runtime.rs` (queued →
+answered → replayed search completes), the glow toggle in the settings
+persistence round trip, and the iOS shell test now asserting the band is
+*gone* and the pages sit under the standing glass. CI runs the rest.

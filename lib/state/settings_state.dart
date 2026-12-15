@@ -78,6 +78,12 @@ class SettingsController extends ChangeNotifier {
   double _glassRadiusScale = 1.0;
   double get glassRadiusScale => _glassRadiusScale;
 
+  /// Whether the style's card surfaces carry the glow of Liquid Glass — the
+  /// luminous rim and soft outer light the settings cards draw. On by
+  /// default; off is the plain flat card.
+  bool _glassGlow = true;
+  bool get glassGlow => _glassGlow;
+
   /// Provider id -> enabled. Mirrors `ProviderRegistry` in the core.
   Map<String, bool> _providers = {
     'local': true,
@@ -149,6 +155,9 @@ class SettingsController extends ChangeNotifier {
       if (saved['glassRadiusScale'] is num) {
         _glassRadiusScale = (saved['glassRadiusScale']! as num).toDouble().clamp(0.5, 1.75);
       }
+      if (saved['glassGlow'] is bool) {
+        _glassGlow = saved['glassGlow']! as bool;
+      }
       final providers = saved['providers'];
       if (providers is Map<String, Object?>) {
         _providers = _providers.map(
@@ -177,6 +186,7 @@ class SettingsController extends ChangeNotifier {
         'glassTint': _glassTintColor?.toARGB32(),
         'glassTintStrength': _glassTintStrength,
         'glassRadiusScale': _glassRadiusScale,
+        'glassGlow': _glassGlow,
         'providers': _providers,
       });
 
@@ -244,6 +254,15 @@ class SettingsController extends ChangeNotifier {
     final s = scale.clamp(0.5, 1.75);
     if (_glassRadiusScale == s) return;
     _glassRadiusScale = s;
+    notifyListeners();
+    _save();
+  }
+
+  /// The glow on the style's card surfaces (Settings > Appearance > Liquid
+  /// glass > Glow).
+  void setGlassGlow(bool on) {
+    if (_glassGlow == on) return;
+    _glassGlow = on;
     notifyListeners();
     _save();
   }

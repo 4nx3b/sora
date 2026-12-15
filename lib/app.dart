@@ -16,7 +16,6 @@ library;
 
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter/widgets.dart';
-import 'package:liquidum/liquidum.dart' show GlassBackdrop;
 
 import 'audio/audio_sink.dart';
 import 'data/sample_catalogue.dart' as catalogue;
@@ -31,6 +30,7 @@ import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/settings_screen.dart';
+import 'state/extensions_state.dart';
 import 'state/player_state.dart';
 import 'state/settings_state.dart';
 import 'ui/nav_bar.dart';
@@ -83,6 +83,9 @@ class _SoraAppState extends State<SoraApp> {
     // The saved settings come back before the first frame where possible;
     // whatever arrives late lands through notifyListeners anyway.
     _settings.restore();
+    // Installed extensions load with the app, so their search answers from
+    // the first query on — not only after the extensions page was opened.
+    ExtensionsController.instance.restore();
     // Something to play from the first frame; a provider replaces it.
     _player.load(
       [catalogue.featured, ...catalogue.recentlyPlayed],
@@ -124,11 +127,13 @@ class _SoraAppState extends State<SoraApp> {
           mode: _settings.style,
           dark: _settings.dark,
           // The user's Liquid Glass tuning (iOS style): tint colour, tint
-          // strength and corner scale, carried so every glass surface in the
-          // app follows them without each caller knowing.
+          // strength, corner scale and the cards' glow, carried so every
+          // glass surface in the app follows them without each caller
+          // knowing.
           tint: _settings.glassTintColor,
           tintStrength: _settings.glassTintStrength,
           radiusScale: _settings.glassRadiusScale,
+          glow: _settings.glassGlow,
           // Honours the OS setting, as `prefers-reduced-motion` does on the site.
           reducedMotion: media.disableAnimations || _settings.reduceMotion,
           child: FrostQuality(
@@ -234,11 +239,11 @@ class _Shell extends StatelessWidget {
       color: c.surface,
       child: Stack(
         children: [
-          // The pages. They are not the glass's backdrop in the iOS style:
-          // the standing glass (mini player, tab bar) reads the constant band
-          // below instead, so its colour never follows what scrolls past —
-          // and nothing reads the scrolling pages for luminance, which every
-          // 50ms was re-snapshotting the whole screen for.
+          // The pages. The standing glass (mini player, tab bar) floats over
+          // them: it frosts the very content that scrolls beneath it, so the
+          // pages do show through — while each surface's face is pinned to
+          // the style's own light or dark one (adaptive: false in the bars),
+          // so the glass's colour itself never flips with what passes under.
           Positioned.fill(
             child: _Screens(
               tab: tab,
@@ -246,32 +251,6 @@ class _Shell extends StatelessWidget {
               settings: settings,
               homeFeed: homeFeed,
             ),
-          ),
-          // The constant band the mini player and the nav bar sit over: a
-          // strip of the theme's own surface, so both read constant colour
-          // in the light theme and constant colour in the dark — never the
-          // content scrolling under them. In the iOS style it is its own
-          // GlassBackdrop: the glass over it shares one read of a strip that
-          // never changes, so the bar stops sampling the live pages
-          // entirely.
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: kBottomInset + MediaQuery.paddingOf(context).bottom,
-            child: theme.isIos
-                ? GlassBackdrop(
-                    child: ColoredBox(
-                      key: const ValueKey('sora-constant-band'),
-                      color: c.surface,
-                      child: const SizedBox.expand(),
-                    ),
-                  )
-                : ColoredBox(
-                    key: const ValueKey('sora-constant-band'),
-                    color: c.surface,
-                    child: const SizedBox.expand(),
-                  ),
           ),
           // Nav bar below the player in paint order, so the expanded sheet
           // covers it rather than the tab bar punching through it.

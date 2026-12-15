@@ -150,6 +150,16 @@ class SettingsScreen extends StatelessWidget {
                   onChanged: (v) =>
                       settings.setGlassRadiusScale(0.5 + v * 1.25),
                 ),
+                SettingRow(
+                  label: 'Glow',
+                  description: 'The luminous rim and soft light the settings '
+                      'cards cast. Off is the plain flat card.',
+                  trailing: SoraSwitch(
+                    value: settings.glassGlow,
+                    onChanged: settings.setGlassGlow,
+                    semanticLabel: 'Glow',
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: Space.x6),

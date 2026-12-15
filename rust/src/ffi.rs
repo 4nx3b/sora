@@ -187,7 +187,35 @@ pub fn dispatch(method: &str, a: &Value) -> Result<Value, String> {
         }
         "ext_pending_requests" => {
             let id: u32 = arg(a, "id")?;
-            with_extension(id, |ext| to(ext.pending_requests()))
+            // Only the requests still waiting: each with its index in the
+            // log, so Dart can answer it with `ext_reply`.
+            with_extension(id, |ext| {
+                let pending = ext.unanswered_requests();
+                let list: Vec<Value> = pending
+                    .into_iter()
+                    .map(|(index, request)| {
+                        json!({
+                            "index": index,
+                            "url": request.url,
+                            "method": request.method,
+                            "body": request.body,
+                            "headers": request.headers,
+                            "user_agent": request.user_agent,
+                        })
+                    })
+                    .collect();
+                to(list)
+            })
+        }
+        "ext_reply" => {
+            // Dart answers one pending request: the index ext_pending_requests
+            // gave, and the reply it fetched itself — `{"status", "headers",
+            // "body"}` or `{"error"}`. The extension call that asked for the
+            // network is then replayed and served from the store.
+            let id: u32 = arg(a, "id")?;
+            let index: usize = arg(a, "index")?;
+            let reply: String = arg(a, "reply")?;
+            with_extension(id, |ext| to(ext.provide_reply(index, reply)))
         }
         "ext_settings_defaults" => {
             let id: u32 = arg(a, "id")?;

@@ -23,6 +23,7 @@ import '../bridge/models.dart';
 import '../bridge/sora_core.dart';
 import '../net/lyrics_client.dart';
 import '../net/provider_client.dart';
+import 'extensions_state.dart';
 
 class PlayerController extends ChangeNotifier {
   PlayerController({
@@ -268,6 +269,13 @@ class PlayerController extends ChangeNotifier {
   Future<Uri?> _sourceFor(Track track) async {
     final local = track.localPath;
     if (local != null) return Uri.file(local);
+    // An extension's track: its plugin names the stream (getTrack → a
+    // playable URL), with the plugin's network served on the way.
+    if (track.id.startsWith('ext:')) {
+      final extFormat = await ExtensionsController.instance.resolve(track);
+      final extUrl = extFormat?.url;
+      return extUrl == null ? null : Uri.tryParse(extUrl);
+    }
     final format = await _client?.resolve(track);
     final url = format?.url;
     return url == null ? null : Uri.tryParse(url);
