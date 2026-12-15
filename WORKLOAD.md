@@ -63,6 +63,30 @@ first and only then tries the no-login clients.
 ## The one design rule to keep
 
 Any new style must be a full alternative with its own tokens, shape language
-and icon family (Paper has its drafting set, iOS has Cupertino's), asserted by
+and icon family (Paper has its drafting set, iOS has SF Symbols 27), asserted by
 tests — never a palette swap of Paper. The rule is in AGENTS.md and
 DESIGN.md.
+
+---
+
+# Round three — the iOS style's light face, its icons, and its speed
+
+Last updated: 2026-12-15, night. Filed after the user ran round two's build:
+iOS style in light mode was near-unreadable, the icons were tofu boxes, the
+popups were as bad, and the app lagged. Five asks, all addressed here.
+
+| # | Ask | Diagnosis | Fix |
+|---|---|---|---|
+| 1 | Light mode is bad; icons don't render; use iOS 27 icons (a community pack) | Two root causes, not styling. (a) Every iOS-style icon was `Icon(CupertinoIcons.x)` — but `cupertino_icons` was never a dependency and `uses-material-design: false`, so the Cupertino icon font was never in the APK: every glyph drew as tofu. (b) liquidum's glass follows the *system* appearance by default; a light app on a dark-mode phone rendered dark charcoal glass under light-mode ink — the whole look the screenshots showed. | (a) Icons are now SF Symbols 27 — iOS 27's own set — via the community pack **flutter_sficon** (`pub.dev/packages/flutter_sficon`, Apache-2.0): tree-shakable *vector* icons, no font to bundle, nothing can render as tofu. `lib/ui/icons.dart` swaps the glyph map; the tab bar hands the symbols to `GlassTabBar` directly. (b) Every `Glass` the app creates is pinned to the style's own face (`Glass(brightness:)`); sheets/alerts/popovers — glass the app does *not* create — get their content re-skinned by `IosSheetFace` (on `GlassBrightness`) to the face that glass actually took. The status bar follows the app's face too (`AnnotatedRegion<SystemUiOverlayStyle>`; the white clock digits on the light background are gone). iOS label/secondary/tertiary inks lifted (0x99→0xA8, 0x4D→0x66) for the sizes this app sets them at. |
+| 2 | Liquid glass tuning with live previews, exactly like Mornye's settings | Mornye's appearance page renders a mini scene of the app's own components over a sample backdrop, live. | Settings > Appearance > **Liquid glass** (iOS style only): a live preview card — the featured release's mini player and a transport row of round glass over a dense cover-colour gradient, all the app's real `IosGlassPanel` surfaces — plus tint swatches (Default/Blue/Teal/Amber/Rose/Graphite), tint-strength and corner-radius `GlassSlider`s. Every change rides `SoraTheme` (tint, tintStrength, radiusScale), applied once in `IosGlassPanel`, so the whole app retints as the slider moves. |
+| 3 | The app lags | Three measurable costs: every glass piece read the screen *separately* for its frost; the waveform's ticker `setState`d per frame (60–120Hz) for a 0.06Hz wave; and the sheet's scrim blurred the whole screen *under* the glass sheet that was already frosted. Two liquidum-doc rules were also being broken: the mini pill's glass sat under an `Opacity`, and the cards' sheen wrapped glass in a `ShaderMask` — both break glass's root-layer painting. | (1) The pages are wrapped in `GlassBackdrop` (liquidum's own mechanism: *all* glass over one backdrop reads the screen once — "keeps a page with many glass smooth"). (2) The waveform repaints at 30Hz, more than the motion needs. (3) The scrim is a plain dim in the iOS style — no second blur under the sheet. (4) The mini pill shows/hides instead of fading under iOS (no `Opacity` over glass); the cards' sheen is skipped there (no `ShaderMask` over glass). |
+| 4 | Everything else in light mode | — | Covered by 1b and 1d above: pinned glass faces, face-following popup ink, status bar, stronger inks. |
+
+New dependency: `flutter_sficon ^2.0.0` (SF Symbols 27, Apache-2.0 — NOTICE
+updated). No Rust changes. Settings schema gained `glassTint`,
+`glassTintStrength`, `glassRadiusScale` — old files restore with the default
+(untinted, ×1.00) glass; the persistence test still passes untouched.
+
+## Known gaps (carried)
+
+The six gaps below the fold above still stand, in that order.

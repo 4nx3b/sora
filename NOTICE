@@ -40,3 +40,17 @@ package:
 Used under the MIT license; the combined work remains GPL-3.0-or-later.
 liquidum replaces the earlier hand-drawn port of al1h3n/liquid-rust, which
 this repository no longer carries.
+
+The iOS style's icons are SF Symbols 27 — iOS 27's own set — drawn by the
+flutter_sficon community package:
+
+  flutter_sficon
+  Copyright 2026 the flutter_sficon authors
+  SPDX-License-Identifier: Apache-2.0
+  https://pub.dev/packages/flutter_sficon
+
+Used under the Apache-2.0 license (a notice-compatible licence for
+GPL-3.0-or-later); the combined work remains GPL-3.0-or-later. The glyphs
+are tree-shakable vectors, so the app ships exactly the symbols it draws —
+the earlier CupertinoIcons mapping drew nothing at all, because the icon
+font it pointed at was never bundled.

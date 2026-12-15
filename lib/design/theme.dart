@@ -302,15 +302,45 @@ class SoraTheme extends InheritedWidget {
     required this.mode,
     required this.dark,
     required this.reducedMotion,
+    Color? tint,
+    double tintStrength = 0.6,
+    double radiusScale = 1.0,
     required super.child,
-  }) : type = SoraTypography(colors.text, systemFont: mode == ThemeMode.ios);
+  })  : type = SoraTypography(colors.text, systemFont: mode == ThemeMode.ios),
+        glassTint = _resolvedGlassTint(tint, tintStrength),
+        glassTintStrength = tintStrength,
+        glassRadiusScale = radiusScale;
 
   final SoraColors colors;
   final SoraTypography type;
 
+  /// The tint the iOS style's Liquid Glass carries, as `Glass(tint:)` takes
+  /// it: null is UIKit's untinted glass, a colour's alpha says how strongly
+  /// it is laid on. Built from the user's tint colour and strength
+  /// (Settings > Appearance > Liquid glass, lib/design/ios_glass.dart reads
+  /// it from here) so every glass surface in the app follows one setting.
+  final Color? glassTint;
+
+  /// The user's tint strength before the tint colour resolved it (0–1). Kept
+  /// so the settings screen can show what it set, without reconstructing it
+  /// from the resolved tint.
+  final double glassTintStrength;
+
+  /// How round the iOS style's glass panels are, as a multiple of the
+  /// radius each surface asks for (0.5–1.75).
+  final double glassRadiusScale;
+
+  /// The tint `Glass` gets for a user's colour and strength: none while no
+  /// colour is chosen, the colour at the strength's alpha otherwise.
+  static Color? _resolvedGlassTint(Color? tint, double strength) {
+    if (tint == null) return null;
+    final alpha = strength.clamp(0.0, 1.0);
+    return alpha <= 0 ? null : tint.withValues(alpha: alpha);
+  }
+
   /// Which of the two styles is up. Pieces restyle by it — the iOS style
-  /// swaps every icon to Cupertino's set (lib/design/ios_glass.dart) and the
-  /// nav bar becomes a Liquid Glass tab bar.
+  /// swaps every icon to SF Symbols 27 (lib/ui/icons.dart) and the nav bar
+  /// becomes a Liquid Glass tab bar.
   final ThemeMode mode;
 
   /// The dark face of whichever style is up (Paper's night edition, iOS's
@@ -342,5 +372,7 @@ class SoraTheme extends InheritedWidget {
       oldWidget.colors != colors ||
       oldWidget.mode != mode ||
       oldWidget.dark != dark ||
-      oldWidget.reducedMotion != reducedMotion;
+      oldWidget.reducedMotion != reducedMotion ||
+      oldWidget.glassTint != glassTint ||
+      oldWidget.glassRadiusScale != glassRadiusScale;
 }

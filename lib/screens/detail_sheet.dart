@@ -5,11 +5,11 @@
 library;
 
 import 'package:flutter/widgets.dart';
-import 'package:liquidum/liquidum.dart';
 
 import '../bridge/models.dart';
 import '../data/sample_catalogue.dart' as catalogue;
 import '../design/frost.dart';
+import '../design/ios_glass.dart' show showIosSheet;
 import '../design/motion.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
@@ -76,13 +76,12 @@ Future<void> showAlbumDetail(
 
 Future<void> _show(BuildContext context, WidgetBuilder builder) {
   final theme = SoraTheme.of(context);
-  // iOS style: UIKit's own sheet, with detents and a drag between them.
+  // iOS style: UIKit's own sheet, with detents and a drag between them. The
+  // sheet's content goes through IosSheetFace: the sheet's glass takes the
+  // *system's* face (light/dark) rather than the app's, and the content's ink
+  // follows the face that glass actually took (lib/design/ios_glass.dart).
   if (theme.isIos) {
-    return showGlassSheet(
-      context: context,
-      detents: const [GlassSheetDetent.medium, GlassSheetDetent.large],
-      builder: (context) => builder(context),
-    );
+    return showIosSheet(context: context, builder: builder);
   }
   return Navigator.of(context).push(
     PageRouteBuilder<void>(

@@ -8,6 +8,8 @@
 /// settings this app actually has.
 library;
 
+import 'dart:ui' show Color;
+
 import 'package:flutter/foundation.dart';
 
 import '../bridge/models.dart';
@@ -58,6 +60,23 @@ class SettingsController extends ChangeNotifier {
 
   bool _showFormatBadge = false;
   bool get showFormatBadge => _showFormatBadge;
+
+  // ── the iOS style's Liquid Glass tuning (Settings > Appearance > Liquid
+  // glass); applied by lib/design/ios_glass.dart through SoraTheme. ──
+
+  /// The tint colour of the iOS style's glass, or null for UIKit's own
+  /// untinted glass (the default, and what a fresh install shows).
+  Color? _glassTintColor;
+  Color? get glassTintColor => _glassTintColor;
+
+  /// How strongly the tint colour is laid on the glass, 0–1.
+  double _glassTintStrength = 0.6;
+  double get glassTintStrength => _glassTintStrength;
+
+  /// The corner radius of the style's glass panels as a multiple of what
+  /// each surface asks for. 1 leaves them as drawn.
+  double _glassRadiusScale = 1.0;
+  double get glassRadiusScale => _glassRadiusScale;
 
   /// Provider id -> enabled. Mirrors `ProviderRegistry` in the core.
   Map<String, bool> _providers = {
@@ -120,6 +139,16 @@ class SettingsController extends ChangeNotifier {
       if (saved['showFormatBadge'] is bool) {
         _showFormatBadge = saved['showFormatBadge']! as bool;
       }
+      final tintValue = saved['glassTint'];
+      if (tintValue is int) {
+        _glassTintColor = Color(tintValue);
+      }
+      if (saved['glassTintStrength'] is num) {
+        _glassTintStrength = (saved['glassTintStrength']! as num).toDouble().clamp(0.0, 1.0);
+      }
+      if (saved['glassRadiusScale'] is num) {
+        _glassRadiusScale = (saved['glassRadiusScale']! as num).toDouble().clamp(0.5, 1.75);
+      }
       final providers = saved['providers'];
       if (providers is Map<String, Object?>) {
         _providers = _providers.map(
@@ -145,6 +174,9 @@ class SettingsController extends ChangeNotifier {
         'dataSaver': _dataSaver,
         'gaplessPlayback': _gaplessPlayback,
         'showFormatBadge': _showFormatBadge,
+        'glassTint': _glassTintColor?.toARGB32(),
+        'glassTintStrength': _glassTintStrength,
+        'glassRadiusScale': _glassRadiusScale,
         'providers': _providers,
       });
 
@@ -185,6 +217,33 @@ class SettingsController extends ChangeNotifier {
 
   void setReduceMotion(bool on) {
     _reduceMotion = on;
+    notifyListeners();
+    _save();
+  }
+
+  // ── the iOS style's Liquid Glass tuning ──
+
+  /// The glass tint colour. Null puts the glass back to UIKit's own — the
+  /// swatch row's "Default".
+  void setGlassTintColor(Color? color) {
+    if (_glassTintColor == color) return;
+    _glassTintColor = color;
+    notifyListeners();
+    _save();
+  }
+
+  void setGlassTintStrength(double strength) {
+    final s = strength.clamp(0.0, 1.0);
+    if (_glassTintStrength == s) return;
+    _glassTintStrength = s;
+    notifyListeners();
+    _save();
+  }
+
+  void setGlassRadiusScale(double scale) {
+    final s = scale.clamp(0.5, 1.75);
+    if (_glassRadiusScale == s) return;
+    _glassRadiusScale = s;
     notifyListeners();
     _save();
   }

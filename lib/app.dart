@@ -14,7 +14,9 @@
 ///     springs Mornye's shell uses (GPL-3.0, see NOTICE).
 library;
 
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter/widgets.dart';
+import 'package:liquidum/liquidum.dart' show GlassBackdrop;
 
 import 'audio/audio_sink.dart';
 import 'data/sample_catalogue.dart' as catalogue;
@@ -120,6 +122,12 @@ class _SoraAppState extends State<SoraApp> {
           // wholesale, so the mode rides with the theme itself.
           mode: _settings.style,
           dark: _settings.dark,
+          // The user's Liquid Glass tuning (iOS style): tint colour, tint
+          // strength and corner scale, carried so every glass surface in the
+          // app follows them without each caller knowing.
+          tint: _settings.glassTintColor,
+          tintStrength: _settings.glassTintStrength,
+          radiusScale: _settings.glassRadiusScale,
           // Honours the OS setting, as `prefers-reduced-motion` does on the site.
           reducedMotion: media.disableAnimations || _settings.reduceMotion,
           child: FrostQuality(
@@ -135,6 +143,15 @@ class _SoraAppState extends State<SoraApp> {
                   // No Material/Cupertino: the design system supplies every
                   // surface, so the app is built on WidgetsApp directly.
                   textStyle: theme.type.md,
+                  // The status bar's ink follows the style's face, not the
+                  // system's: a light app on a dark phone would otherwise
+                  // show white clock digits on the light background.
+                  builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+                    value: _settings.dark
+                        ? SystemUiOverlayStyle.light
+                        : SystemUiOverlayStyle.dark,
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                   pageRouteBuilder: <T>(settings, builder) =>
                       PageRouteBuilder<T>(
                     settings: settings,
@@ -204,12 +221,19 @@ class _Shell extends StatelessWidget {
       color: colors.surface,
       child: Stack(
         children: [
+          // The pages are the backdrop every piece of glass floats over —
+          // liquidum's `GlassBackdrop`. All the glass over them then reads
+          // the screen once for its frost instead of once each, which is
+          // what keeps a screen with many glass smooth, and it lets small
+          // glass tell how bright what is under it is.
           Positioned.fill(
-            child: _Screens(
-              tab: tab,
-              player: player,
-              settings: settings,
-              homeFeed: homeFeed,
+            child: GlassBackdrop(
+              child: _Screens(
+                tab: tab,
+                player: player,
+                settings: settings,
+                homeFeed: homeFeed,
+              ),
             ),
           ),
           // Nav bar below the player in paint order, so the expanded sheet

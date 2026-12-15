@@ -5,10 +5,13 @@
 /// (`Semantics.selected`) — never colour alone. In the iOS style the bar is
 /// UIKit's own floating Liquid Glass tab bar (liquidum's `GlassTabBar`):
 /// the lens that lifts under the finger and slides across the tabs, and the
-/// glass that follows the style's light or dark face.
+/// glass that follows the style's light or dark face. The bar's own glyphs
+/// are SF Symbols 27 (flutter_sficon), as UIKit tints a plain icon: the bar
+/// tints whatever it is given, so the symbol is handed to it directly.
 library;
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 import 'package:liquidum/liquidum.dart';
 
 import '../design/frost.dart';
@@ -48,10 +51,11 @@ class SoraNavBar extends StatelessWidget {
           items: [
             for (final item in _items)
               GlassTabItem(
-                // The iOS style's icon set is Cupertino's (lib/ui/icons.dart
-                // swaps glyphs), so the bar's own glyphs are requested
-                // directly here — UIKit's tab symbols, as UIKit wants them.
-                icon: _cupertinoIcon(context, item.$1),
+                // The iOS style's tab glyphs are SF Symbols 27
+                // (flutter_sficon), as UIKit tints a plain icon: the bar
+                // tints whatever it is given, so the symbol is handed to it
+                // directly.
+                icon: _tabIcon(context, item.$1),
                 label: item.$2,
               ),
           ],
@@ -88,11 +92,12 @@ class SoraNavBar extends StatelessWidget {
     );
   }
 
-  Widget _cupertinoIcon(BuildContext context, SoraIconData icon) {
-    // The bar tints a plain `Icon` (as UIKit tints a template image), so the
-    // Cupertino glyph is asked for directly rather than drawn by SoraIcon.
+  Widget _tabIcon(BuildContext context, SoraIconData icon) {
+    // The bar tints a plain icon (as UIKit tints a template image), so the
+    // SF Symbol 27 glyph is handed to it directly rather than drawn by
+    // SoraIcon — the one place that bypasses SoraIcon's own tint logic.
     final glyph = iosGlyphFor(icon);
-    return glyph != null ? Icon(glyph, size: 24) : SoraIcon(icon, size: 24);
+    return glyph != null ? SFIcon(glyph, fontSize: 24) : SoraIcon(icon, size: 24);
   }
 }
 

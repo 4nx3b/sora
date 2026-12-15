@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 import 'package:liquidum/liquidum.dart';
 
 import '../design/motion.dart';
+import '../design/ios_glass.dart' show IosGlassPanel;
 
 import '../design/theme.dart';
 import '../design/tokens.dart';
@@ -352,7 +353,8 @@ class SettingGroup extends StatelessWidget {
     final theme = SoraTheme.of(context);
     final c = theme.colors;
 
-    // In the iOS style the group is one panel of Liquid Glass.
+    // In the iOS style the group is one panel of Liquid Glass, pinned to the
+    // style's own face and carrying the user's tint (lib/design/ios_glass.dart).
     Widget Function(Widget) frame = (Widget body) => DecoratedBox(
           decoration: BoxDecoration(
             color: c.surfaceRaised,
@@ -362,12 +364,10 @@ class SettingGroup extends StatelessWidget {
           child: body,
         );
     if (theme.isIos) {
-      frame = (Widget body) => Glass(
+      frame = (Widget body) => IosGlassPanel(
             radius: Radii.lg.x,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.x2),
-              child: body,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: Space.x2),
+            child: body,
           );
     }
 

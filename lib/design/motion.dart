@@ -247,11 +247,20 @@ class _WaveformState extends State<Waveform>
   bool _onScreen = true;
   bool _foreground = true;
 
+  /// The last tick that repainted. The wave crosses 0.06 cycles a second —
+  /// it moves less than a third of a pixel between 30Hz frames — so the
+  /// ticker, which fires per *frame* (60–120Hz), only rebuilds and repaints
+  /// every 33ms. A setState per frame did nothing visible and cost the
+  /// frame budget the player sheet's glass needs.
+  Duration _lastPaint = Duration.zero;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _ticker = createTicker((elapsed) {
+      if (elapsed - _lastPaint < const Duration(milliseconds: 33)) return;
+      _lastPaint = elapsed;
       // 0.06 cycles/second: slow enough to read as water, not as a loader.
       setState(() => _t = elapsed.inMilliseconds / 1000.0 * 0.06);
     });

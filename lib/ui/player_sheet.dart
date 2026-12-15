@@ -166,70 +166,86 @@ class _MiniPill extends StatelessWidget {
     final track = snapshot.current!;
     final gutter = Space.gutter(MediaQuery.sizeOf(context).width);
 
-    return Opacity(
-      opacity: opacity.clamp(0.0, 1.0),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(gutter, 0, gutter, Space.x2),
-        child: FrostPane(
-          tier: FrostTier.header,
-          borderRadius: Radii.lgAll,
-          child: Semantics(
-            button: true,
-            label: 'Open player: ${track.title} by ${track.artist}',
-            child: Pressable(
-              onTap: onOpen,
-              child: Padding(
-                padding: const EdgeInsets.all(Space.x2),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 40,
-                      child: KeyArt(
-                        seed: artSeed(track.id),
-                        title: track.title,
-                        aspectRatio: 1,
-                        borderRadius: Radii.smAll,
-                      ),
+    // The pill's fade on open/collapse. Glass must not sit under an Opacity —
+    // liquidum's glass has to paint into the root layer to read what is
+    // behind it — so in the iOS style the pill shows and hides instead of
+    // fading (liquidum's own `visible` morph is for glass the app creates on
+    // the fly; the pill is a standing surface, and the sheet rising over it
+    // carries the transition).
+    final shown = opacity.clamp(0.0, 1.0) > 0.02;
+
+    final pill = Padding(
+      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, Space.x2),
+      child: FrostPane(
+        tier: FrostTier.header,
+        borderRadius: Radii.lgAll,
+        child: Semantics(
+          button: true,
+          label: 'Open player: ${track.title} by ${track.artist}',
+          child: Pressable(
+            onTap: onOpen,
+            child: Padding(
+              padding: const EdgeInsets.all(Space.x2),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 40,
+                    child: KeyArt(
+                      seed: artSeed(track.id),
+                      title: track.title,
+                      aspectRatio: 1,
+                      borderRadius: Radii.smAll,
                     ),
-                    const SizedBox(width: Space.x3),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            track.title,
-                            style: theme.type.sm
-                                .copyWith(fontWeight: FontWeight.w500),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            track.artist,
-                            style: theme.type.xs.copyWith(color: c.text3),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
+                  ),
+                  const SizedBox(width: Space.x3),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          track.title,
+                          style: theme.type.sm
+                              .copyWith(fontWeight: FontWeight.w500),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          track.artist,
+                          style: theme.type.xs.copyWith(color: c.text3),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: Space.x2),
-                    _TransportButton(
-                      icon: snapshot.playing
-                          ? SoraIcons.pause
-                          : SoraIcons.play,
-                      label: snapshot.playing ? 'Pause' : 'Play',
-                      onPressed: controller.togglePlay,
-                      size: 44,
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: Space.x2),
+                  _TransportButton(
+                    icon: snapshot.playing
+                        ? SoraIcons.pause
+                        : SoraIcons.play,
+                    label: snapshot.playing ? 'Pause' : 'Play',
+                    onPressed: controller.togglePlay,
+                    size: 44,
+                  ),
+                ],
               ),
             ),
           ),
         ),
       ),
     );
+
+    if (theme.isIos) {
+      return Visibility(
+        visible: shown,
+        maintainState: true,
+        maintainAnimation: true,
+        maintainSize: true,
+        child: pill,
+      );
+    }
+    return Opacity(opacity: shown ? opacity : 0.0, child: pill);
   }
 }
 

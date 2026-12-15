@@ -43,6 +43,11 @@ dependencies:
   # SAPISIDHASH for the YouTube Music session's InnerTube authorization
   # header (lib/net/ytm_auth.dart) — the SHA-1 the header is named after.
   crypto: ^3.0.6
+  # The iOS style's icons: SF Symbols 27 — iOS 27's own set — as
+  # tree-shakable vector icons (pub.dev/packages/flutter_sficon). The glyphs
+  # draw on every platform without an icon font, so nothing can end up as a
+  # tofu box the way a missing Cupertino font would (lib/ui/icons.dart).
+  flutter_sficon: ^2.0.0
 
 dev_dependencies:
   flutter_test:

@@ -7,8 +7,9 @@
 /// readback per unclipped use, which is why every one here is clipped.
 ///
 /// The iOS style does not use these at all — its glass is liquidum's own
-/// (lib/design/ios_glass.dart) — so FrostPane itself defers when that style
-/// is up.
+/// (lib/design/ios_glass.dart), which shares one screen read for all the
+/// glass over a `GlassBackdrop` (lib/app.dart) — so FrostPane itself defers
+/// when that style is up.
 library;
 
 import 'dart:ui' as ui;
@@ -150,8 +151,12 @@ class FrostScrim extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (opacity <= 0.01) return const SizedBox.shrink();
-    final c = SoraTheme.of(context).colors;
-    final blur = FrostQuality.of(context).blurEnabled;
+    final theme = SoraTheme.of(context);
+    final c = theme.colors;
+    // In the iOS style the scrim is a plain dim: the sheet above it is
+    // liquidum's own glass, and a second BackdropFilter underneath would make
+    // every drag frame blur the whole screen *twice*.
+    final blur = !theme.isIos && FrostQuality.of(context).blurEnabled;
 
     Widget layer = ColoredBox(
       color: c.surface.withValues(alpha: 0.55 * opacity),
@@ -233,9 +238,13 @@ class _GlassCardState extends State<GlassCard> with SingleTickerProviderStateMix
           child: Stack(
             children: [
               widget.child,
-              // The reflection. Repaint-isolated and pointer-transparent, so it
-              // never costs a layout pass.
-              if (!theme.reducedMotion)
+              // The reflection. Repaint-isolated and pointer-transparent, so
+              // it never costs a layout pass. Not in the iOS style: its
+              // surfaces are Glass, and a ShaderMask over glass is one of the
+              // things liquidum forbids — glass must paint into the root
+              // layer to read what is behind it — and the glass carries its
+              // own light already.
+              if (!theme.reducedMotion && !theme.isIos)
                 Positioned.fill(
                   child: IgnorePointer(
                     child: RepaintBoundary(

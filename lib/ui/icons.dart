@@ -4,12 +4,15 @@
 /// (1.5px), matched to the adjacent text, and hidden from screen readers unless
 /// it is the only label on a control.
 ///
-/// When the iOS style is up the glyph swaps to Cupertino's own set wholesale
-/// (`_iosGlyphs` below), so every screen restyles with the theme.
+/// When the iOS style is up the glyph swaps to SF Symbols 27 — iOS 27's own
+/// set, drawn by the community pack flutter_sficon (`_iosGlyphs` below) — so
+/// every screen restyles with the theme. The symbols are vector icons drawn
+/// by the package, not an icon font: there is no font to bundle and no glyph
+/// can end up as a tofu box, on any platform.
 library;
 
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
 
 import '../design/theme.dart';
 import 'icons_extra.dart' show SoraIconsExtra;
@@ -249,12 +252,11 @@ class SoraIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = color ?? DefaultTextStyle.of(context).style.color ?? const Color(0xFF14130F);
     final theme = SoraTheme.maybeOf(context);
-    // Cupertino's own glyphs when the iOS style is up; the drafting set
-    // otherwise.
+    // SF Symbols 27 when the iOS style is up; the drafting set otherwise.
     if (theme != null && theme.isIos) {
       final glyph = _iosGlyphs[icon];
       if (glyph != null) {
-        Widget painted = Icon(glyph, size: size, color: c);
+        Widget painted = SFIcon(glyph, fontSize: size, color: c);
         if (semanticLabel != null) {
           painted = Semantics(label: semanticLabel, image: true, child: painted);
         } else {
@@ -275,45 +277,46 @@ class SoraIcon extends StatelessWidget {
   }
 }
 
-/// Cupertino's glyph for one of the app's icons, or null when there is no
-/// mapping. Controls that need a real `IconData` in the iOS style
-/// (GlassButton's icon, for instance) look it up here.
-IconData? iosGlyphFor(SoraIconData icon) => _iosGlyphs[icon];
+/// SF Symbols 27 for one of the app's icons, or null when there is no
+/// mapping. Controls that need the raw symbol in the iOS style (the tab
+/// bar's own icons, for instance) look it up here.
+dynamic iosGlyphFor(SoraIconData icon) => _iosGlyphs[icon];
 
-/// Cupertino's glyph for each icon of both sets, keyed by the icon instance
-/// (identity — SoraIconData defines no ==). In the iOS style these are drawn
-/// instead of the drafting set, so even the icons are UIKit's.
-final Map<Object, IconData> _iosGlyphs = {
-  SoraIcons.play: CupertinoIcons.play_fill,
-  SoraIcons.pause: CupertinoIcons.pause,
-  SoraIcons.skipNext: CupertinoIcons.forward_fill,
-  SoraIcons.skipPrevious: CupertinoIcons.backward_fill,
-  SoraIcons.shuffle: CupertinoIcons.shuffle,
-  SoraIcons.repeat: CupertinoIcons.repeat,
-  SoraIcons.repeatOne: CupertinoIcons.repeat_1,
-  SoraIcons.search: CupertinoIcons.search,
-  SoraIcons.home: CupertinoIcons.home,
-  SoraIcons.library: CupertinoIcons.music_albums,
-  SoraIcons.queue: CupertinoIcons.list_bullet,
-  SoraIcons.close: CupertinoIcons.xmark,
-  SoraIcons.chevronLeft: CupertinoIcons.chevron_left,
-  SoraIcons.chevronRight: CupertinoIcons.chevron_right,
-  SoraIcons.chevronDown: CupertinoIcons.chevron_down,
-  SoraIcons.downloaded: CupertinoIcons.checkmark_circle,
-  SoraIcons.theme: CupertinoIcons.circle_lefthalf_fill,
-  SoraIcons.lyrics: CupertinoIcons.text_quote,
-  SoraIconsExtra.settings: CupertinoIcons.gear,
-  SoraIconsExtra.artist: CupertinoIcons.person,
-  SoraIconsExtra.album: CupertinoIcons.music_note,
-  SoraIconsExtra.download: CupertinoIcons.arrow_down_circle,
-  SoraIconsExtra.storage: CupertinoIcons.cloud,
-  SoraIconsExtra.providers: CupertinoIcons.antenna_radiowaves_left_right,
-  SoraIconsExtra.info: CupertinoIcons.info,
-  SoraIconsExtra.history: CupertinoIcons.clock,
-  SoraIconsExtra.heart: CupertinoIcons.heart_fill,
-  SoraIconsExtra.playlist: CupertinoIcons.music_note_list,
-  SoraIconsExtra.arrowUp: CupertinoIcons.arrow_up,
-  SoraIconsExtra.more: CupertinoIcons.ellipsis,
+/// SF Symbols 27 — iOS 27's own glyphs, from flutter_sficon — keyed by the
+/// icon instance (identity — SoraIconData defines no ==). In the iOS style
+/// these are drawn instead of the drafting set, so even the icons are the
+/// platform's own, at the same size the drafting glyph would have drawn.
+final Map<Object, dynamic> _iosGlyphs = {
+  SoraIcons.play: SFIcons.sf_play_fill,
+  SoraIcons.pause: SFIcons.sf_pause_fill,
+  SoraIcons.skipNext: SFIcons.sf_forward_fill,
+  SoraIcons.skipPrevious: SFIcons.sf_backward_fill,
+  SoraIcons.shuffle: SFIcons.sf_shuffle,
+  SoraIcons.repeat: SFIcons.sf_repeat,
+  SoraIcons.repeatOne: SFIcons.sf_repeat_1,
+  SoraIcons.search: SFIcons.sf_magnifyingglass,
+  SoraIcons.home: SFIcons.sf_house_fill,
+  SoraIcons.library: SFIcons.sf_music_note_list,
+  SoraIcons.queue: SFIcons.sf_list_bullet,
+  SoraIcons.close: SFIcons.sf_xmark,
+  SoraIcons.chevronLeft: SFIcons.sf_chevron_left,
+  SoraIcons.chevronRight: SFIcons.sf_chevron_right,
+  SoraIcons.chevronDown: SFIcons.sf_chevron_down,
+  SoraIcons.downloaded: SFIcons.sf_checkmark_circle,
+  SoraIcons.theme: SFIcons.sf_circle_lefthalf_filled,
+  SoraIcons.lyrics: SFIcons.sf_text_quote,
+  SoraIconsExtra.settings: SFIcons.sf_gearshape,
+  SoraIconsExtra.artist: SFIcons.sf_person_fill,
+  SoraIconsExtra.album: SFIcons.sf_music_note,
+  SoraIconsExtra.download: SFIcons.sf_arrow_down_circle,
+  SoraIconsExtra.storage: SFIcons.sf_cloud_fill,
+  SoraIconsExtra.providers: SFIcons.sf_antenna_radiowaves_left_right,
+  SoraIconsExtra.info: SFIcons.sf_info_circle,
+  SoraIconsExtra.history: SFIcons.sf_clock_fill,
+  SoraIconsExtra.heart: SFIcons.sf_heart_fill,
+  SoraIconsExtra.playlist: SFIcons.sf_music_note_list,
+  SoraIconsExtra.arrowUp: SFIcons.sf_arrow_up,
+  SoraIconsExtra.more: SFIcons.sf_ellipsis,
 };
 
 class _IconPainter extends CustomPainter {

@@ -135,8 +135,13 @@ abstract final class IosPalette {
   static const tertiaryBackground = Color(0xFFE5E5EA);
 
   static const label = Color(0xFF000000);
-  static const secondaryLabel = Color(0x993C3C43);
-  static const tertiaryLabel = Color(0x4D3C3C43);
+  // 66% of the 3C3C43 ink — a notch above UIKit's 60% secondary label,
+  // because the app also sets it at 10–13px on glass; UIKit can afford the
+  // lighter mark at its sizes, the app's kickers and row captions cannot.
+  static const secondaryLabel = Color(0xA83C3C43);
+  // 40%: UIKit's own tertiary (30%) measured too faint over the style's
+  // light glass for anything the app means the user to read.
+  static const tertiaryLabel = Color(0x663C3C43);
 
   static const separator = Color(0x4C3C3C43);
 
@@ -150,8 +155,8 @@ abstract final class IosPalette {
   static const darkTertiaryBackground = Color(0xFF2C2C2E);
 
   static const darkLabel = Color(0xFFFFFFFF);
-  static const darkSecondaryLabel = Color(0x99EBEBF5);
-  static const darkTertiaryLabel = Color(0x4DEBEBF5);
+  static const darkSecondaryLabel = Color(0xA8EBEBF5);
+  static const darkTertiaryLabel = Color(0x66EBEBF5);
 
   static const darkSeparator = Color(0x4C545458);
 }

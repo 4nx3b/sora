@@ -80,7 +80,7 @@ style redraws everything — not a tint of Paper:
   lifts under the finger, presses swell the glass.
 - **Bars**: the bottom navigation is the floating Liquid Glass tab bar with
   the sliding lens (`GlassTabBar`); the mini player is a glass capsule.
-- **Icons**: Cupertino's own glyph set, swapped wholesale in `SoraIcon`
+- **Icons**: SF Symbols 27 — iOS 27's own set, via the flutter_sficon community pack — swapped wholesale in `SoraIcon`
   (`lib/ui/icons.dart`'s `_iosGlyphs`), so even the icons are UIKit's.
 - **Type and colour**: the system font, Apple's system greys and system
   blue (tokens in `IosPalette`); dark mode is the inverted greys, and the
