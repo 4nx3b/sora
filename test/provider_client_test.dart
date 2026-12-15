@@ -206,7 +206,7 @@ void _homeFeedTests() {
     final sections = await client.homeFeed();
     expect(sections, isNotNull);
     expect(sections, hasLength(2));
-    expect(sections.first.title, 'Quick picks');
+    expect(sections!.first.title, 'Quick picks');
     expect(sections.first.tracks, hasLength(1));
     expect(sections.first.tracks.single.id, 'innertube:q1');
     expect(sent!.path, '/youtubei/v1/browse');

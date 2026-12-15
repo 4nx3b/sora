@@ -113,7 +113,7 @@ void main() {
   });
 
   group('squirclePath', () {
-    final rect = const Rect.fromLTWH(0, 0, 100, 60);
+    const rect = Rect.fromLTWH(0, 0, 100, 60);
 
     test('zero radius is the rectangle', () {
       final p = squirclePath(rect, 0);
@@ -123,10 +123,10 @@ void main() {
     test('the path stays inside the rect for any radius', () {
       for (final r in [4.0, 10.0, 30.0, 60.0]) {
         final bounds = squirclePath(rect, r).getBounds();
-        expect(bounds.left, greaterThanOrEqualTo(rect.left) - 1e-9);
-        expect(bounds.top, greaterThanOrEqualTo(rect.top) - 1e-9);
-        expect(bounds.right, lessThanOrEqualTo(rect.right) + 1e-9);
-        expect(bounds.bottom, lessThanOrEqualTo(rect.bottom) + 1e-9);
+        expect(bounds.left, greaterThanOrEqualTo(rect.left - 1e-9));
+        expect(bounds.top, greaterThanOrEqualTo(rect.top - 1e-9));
+        expect(bounds.right, lessThanOrEqualTo(rect.right + 1e-9));
+        expect(bounds.bottom, lessThanOrEqualTo(rect.bottom + 1e-9));
       }
     });
 
@@ -145,10 +145,9 @@ void main() {
     });
   });
 
-  test('the module exists without a theme (pure construction)', () {
-    expect(LiquidSpring.new(0.5, 0.0).duration, 0.5);
-    expect(math.pi, greaterThan(3));
-    const Color light = Color(0xFFFFFFFF);
-    expect(light.alpha, 255);
+  test('the springs construct from plain values', () {
+    const s = LiquidSpring(0.5, 0.0);
+    expect(s.duration, 0.5);
+    expect(math.pi, greaterThan(3)); // dart:math arrived with the module
   });
 }
