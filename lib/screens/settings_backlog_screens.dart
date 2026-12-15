@@ -8,6 +8,9 @@
 /// [SettingsTextField] (plain EditableText, no Material).
 library;
 
+import 'dart:io' as io;
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/widgets.dart';
 
 import '../app.dart' show kBottomInset;
@@ -512,6 +515,7 @@ class ImportScreen extends StatefulWidget {
 class _ImportScreenState extends State<ImportScreen> {
   final _playlistId = TextEditingController();
   String _status = '';
+  String _tuneStatus = '';
 
   @override
   void dispose() {
@@ -552,6 +556,22 @@ class _ImportScreenState extends State<ImportScreen> {
                 SettingRow(label: _status, description: ''),
             ],
           ),
+          const SizedBox(height: Space.x6),
+          SettingGroup(
+            title: 'TuneMyMusic',
+            note: 'A playlist exported from tunemymusic.com as CSV '
+                '(its "Export to CSV" file).',
+            children: [
+              SettingRow(
+                label: 'Pick the export file',
+                description: 'Title, Artist, Album, Duration — the columns '
+                    'named in the file are found wherever they sit.',
+                onTap: _importExport,
+              ),
+              if (_tuneStatus.isNotEmpty)
+                SettingRow(label: _tuneStatus, description: ''),
+            ],
+          ),
         ],
       ),
     );
@@ -575,6 +595,31 @@ class _ImportScreenState extends State<ImportScreen> {
     }
     setState(() => _status = 'Imported ${tracks.length} tracks.');
     DebugLog.instance.log('spotify import: ${tracks.length} tracks');
+  }
+
+  /// A TuneMyMusic export: the CSV picked off disk, its rows into a local
+  /// playlist, each row's play resolved through search (FEATURES.md,
+  /// "Import / sync").
+  Future<void> _importExport() async {
+    final files = await FilePicker.pickFiles(type: FileType.any);
+    final path = files.isNotEmpty ? files.single.path : null;
+    if (path == null) return;
+    try {
+      final csv = (await io.File(path).readAsString()).replaceFirst('\uFEFF', '');
+      final rows = parseExportCsv(csv);
+      if (rows.isEmpty) {
+        setState(() => _tuneStatus = 'No tracks found in the file.');
+        return;
+      }
+      final playlist = await PlaylistStore.instance.create('TuneMyMusic import');
+      for (final row in rows) {
+        await PlaylistStore.instance.addTrack(playlist, row.toTrack());
+      }
+      setState(() => _tuneStatus = 'Imported ${rows.length} tracks.');
+      DebugLog.instance.log('tunemymusic import: ${rows.length} tracks');
+    } on Object {
+      setState(() => _tuneStatus = 'The file could not be read.');
+    }
   }
 }
 

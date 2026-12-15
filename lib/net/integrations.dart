@@ -401,3 +401,160 @@ Track? _trackFromSpotify(Object? trackJson) {
     provider: 'spotify',
   );
 }
+
+// ── TuneMyMusic's export format ────────────────────────────────────────────
+
+/// One row of a playlist export: a title and an artist, maybe an album and a
+/// duration.
+class ImportedRow {
+  const ImportedRow({
+    required this.title,
+    required this.artist,
+    this.album,
+    this.durationMs,
+  });
+
+  final String title;
+  final String artist;
+  final String? album;
+  final int? durationMs;
+
+  /// The track the row becomes: the catalogue facts, with the search query
+  /// its id carries (the artist and title) resolving it to a playable source.
+  Track toTrack() => Track(
+        id: 'tunemymusic:${Uri.encodeComponent('$artist $title')}',
+        title: title,
+        artist: artist,
+        album: album,
+        durationMs: durationMs ?? 0,
+        provider: 'tunemymusic',
+      );
+}
+
+/// Parses a TuneMyMusic-style CSV export into rows.
+///
+/// The format is tolerant, not assumed: a header row that names its columns
+/// (Title/Track/Song/Name, Artist/Performer, Album, Duration/Length/Time, in
+/// any casing) maps them wherever they sit; without a header, the rows are
+/// title, artist, album, duration in that order. Quoted fields, embedded
+/// commas, doubled quotes and CRLF all parse; a row without a title and an
+/// artist is skipped, not thrown — an export that half-fails still imports.
+List<ImportedRow> parseExportCsv(String csv) {
+  final rows = _csvRows(csv);
+  if (rows.isEmpty) return const [];
+
+  // Where each column sits, from a header row that names at least a title
+  // and an artist; without one, the plain four-column order.
+  var titleCol = 0;
+  var artistCol = 1;
+  var albumCol = 2;
+  var durationCol = 3;
+  var start = 0;
+
+  final header = rows.first.map((h) => h.trim().toLowerCase()).toList();
+  final named = <String, int>{};
+  for (var i = 0; i < header.length; i++) {
+    final h = header[i];
+    if (h.isEmpty) continue;
+    if (h.contains('title') || h.contains('track') ||
+        h.contains('song') || h == 'name') {
+      named['title'] ??= i;
+    } else if (h.contains('artist') || h.contains('performer')) {
+      named['artist'] ??= i;
+    } else if (h.contains('album')) {
+      named['album'] ??= i;
+    } else if (h.contains('duration') || h.contains('length') || h.contains('time')) {
+      named['duration'] ??= i;
+    }
+  }
+  if (named.containsKey('title') && named.containsKey('artist')) {
+    titleCol = named['title']!;
+    artistCol = named['artist']!;
+    albumCol = named['album'] ?? -1;
+    durationCol = named['duration'] ?? -1;
+    start = 1;
+  }
+
+  final out = <ImportedRow>[];
+  for (var r = start; r < rows.length; r++) {
+    final row = rows[r];
+    String at(int col) => col >= 0 && col < row.length ? row[col].trim() : '';
+    final title = at(titleCol);
+    final artist = at(artistCol);
+    if (title.isEmpty || artist.isEmpty) continue;
+    final album = at(albumCol);
+    out.add(ImportedRow(
+      title: title,
+      artist: artist,
+      album: album.isEmpty ? null : album,
+      durationMs: _exportDuration(at(durationCol)),
+    ));
+  }
+  return out;
+}
+
+/// `3:45`, `1:02:03`, `3:45.5` or plain seconds — the shapes the exports
+/// carry, in milliseconds; null when there is nothing to read.
+int? _exportDuration(String s) {
+  final t = s.trim();
+  if (t.isEmpty) return null;
+  if (RegExp(r'^\d+$').hasMatch(t)) return int.parse(t) * 1000;
+  final parts = t.split(':');
+  if (parts.length < 2) return null;
+  var seconds = 0.0;
+  for (final part in parts) {
+    final v = double.tryParse(part);
+    if (v == null) return null;
+    seconds = seconds * 60 + v;
+  }
+  return (seconds * 1000).round();
+}
+
+/// RFC-4180 rows: quoted fields with embedded commas and doubled quotes,
+/// `\r\n`, `\n` and `\r` line endings. Empty trailing fields count (a row of
+/// only empty fields is dropped).
+List<List<String>> _csvRows(String csv) {
+  final rows = <List<String>>[];
+  var row = <String>[];
+  var field = StringBuffer();
+  var inQuotes = false;
+  var i = 0;
+  while (i < csv.length) {
+    final ch = csv[i];
+    if (inQuotes) {
+      if (ch == '"') {
+        if (i + 1 < csv.length && csv[i + 1] == '"') {
+          field.write('"');
+          i += 2;
+          continue;
+        }
+        inQuotes = false;
+      } else {
+        field.write(ch);
+      }
+    } else if (ch == '"') {
+      inQuotes = true;
+    } else if (ch == ',') {
+      row.add(field.toString());
+      field = StringBuffer();
+    } else if (ch == '\r' || ch == '\n') {
+      if (ch == '\r' && i + 1 < csv.length && csv[i + 1] == '\n') {
+        i += 2;
+      } else {
+        i++;
+      }
+      row.add(field.toString());
+      field = StringBuffer();
+      if (row.any((f) => f.trim().isNotEmpty)) rows.add(row);
+      row = <String>[];
+      continue;
+    } else {
+      field.write(ch);
+    }
+    i++;
+  }
+  // The last row, without a trailing newline.
+  row.add(field.toString());
+  if (row.any((f) => f.trim().isNotEmpty)) rows.add(row);
+  return rows;
+}

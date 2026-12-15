@@ -8,6 +8,7 @@ import 'dart:io' as io;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sora/net/fallback_sources.dart' as fallback;
+import 'package:sora/net/integrations.dart' as integrations;
 import 'package:sora/net/lyrics_multi.dart' as lyric_sources;
 import 'package:sora/state/profiles.dart';
 import 'package:sora/state/stores.dart';
@@ -324,6 +325,47 @@ void main() {
           reason: 'the id "$id" has no enum entry',
         );
       }
+    });
+  });
+
+  group('TuneMyMusic exports', () {
+    test('a named-header CSV parses wherever its columns sit', () {
+      const csv = 'Artist,Title,Length\n'
+          'Hana Oyama,\\"Night, Ferry\\",3:45\n'
+          'Mera Low,Quay Wall,4:02\n';
+      final rows = integrations.parseExportCsv(csv);
+      expect(rows, hasLength(2));
+      expect(rows.first.title, 'Night, Ferry');
+      expect(rows.first.artist, 'Hana Oyama');
+      expect(rows.first.durationMs, 225000);
+      expect(rows.last.title, 'Quay Wall');
+    });
+
+    test('a bare title/artist/album/duration order parses too', () {
+      const csv = 'Night Ferry,Hana Oyama,Harbour Songs,3:45\n'
+          'Quay Wall,Mera Low,,4:02\n';
+      final rows = integrations.parseExportCsv(csv);
+      expect(rows, hasLength(2));
+      expect(rows.first.album, 'Harbour Songs');
+      expect(rows.last.album, isNull);
+    });
+
+    test('a row becomes a track that search resolves at play time', () {
+      const csv = 'Title,Artist,Duration\nNight Ferry,Hana Oyama,3:45\n';
+      final track = integrations.parseExportCsv(csv).single.toTrack();
+      expect(track.provider, 'tunemymusic');
+      expect(track.title, 'Night Ferry');
+      expect(track.id, startsWith('tunemymusic:'));
+      expect(Uri.decodeComponent(
+          track.id.substring('tunemymusic:'.length)), 'Hana Oyama Night Ferry');
+    });
+
+    test('bad bodies answer nothing rather than throwing', () {
+      expect(integrations.parseExportCsv(''), isEmpty);
+      // A header with no rows under it.
+      expect(integrations.parseExportCsv('Title,Artist\n'), isEmpty);
+      // Rows whose artist column is missing.
+      expect(integrations.parseExportCsv('Title,Artist\nOnly a title\n'), isEmpty);
     });
   });
 }

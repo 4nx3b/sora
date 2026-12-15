@@ -130,8 +130,28 @@ class ProviderClient {
       'jiosaavn' => await _jiosaavnStream(track),
       'soundcloud' => await _soundcloudStream(track),
       'navidrome' => _navidromeStream(track),
+      // An import's entry: the search query its id carries resolves it to
+      // a playable source (FEATURES.md, "Import / sync").
+      'spotify' => await _importedStream(track, prefix: 'spotify:'),
+      'tunemymusic' => await _importedStream(track, prefix: 'tunemymusic:'),
       _ => null,
     };
+  }
+
+  /// An imported entry (Spotify's own API rows, TuneMyMusic's CSV rows):
+  /// its id carries the search query it was imported under, and the first
+  /// playable search result is the stream. The search results are real
+  /// provider tracks, so this cannot recurse into itself.
+  Future<Uri?> _importedStream(Track track, {required String prefix}) async {
+    final raw = track.id.startsWith(prefix) && track.id.length > prefix.length
+        ? track.id.substring(prefix.length)
+        : '';
+    final query = raw.isEmpty
+        ? '${track.artist} ${track.title}'.trim()
+        : Uri.decodeComponent(raw);
+    final results = await search(query);
+    if (results == null || results.isEmpty) return null;
+    return sourceFor(results.first);
   }
 
   Future<Uri?> _innertubeStream(Track track) async {

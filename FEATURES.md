@@ -115,7 +115,7 @@ Status key:
 | Proxy | Ported | One host:port field the app's HTTP client honours (`lib/screens/settings_screen.dart`, the settings' `proxyUrl`) |
 | Security / privacy | Ported | Incognito history (listens not recorded) and the launch lock, under Settings > Security |
 | Backup / restore (WebDAV, Google Drive) | Ported (WebDAV) | The app's own files backed up and restored over WebDAV with basic auth (Settings > Backup and import; `lib/net/integrations.dart`). Drive needs Google OAuth credentials |
-| Import / sync (TuneMyMusic, YouTube login) | Partial | Spotify playlist import is built; TuneMyMusic's export format and the YouTube login beyond the account already in are planned |
+| Import / sync (TuneMyMusic, YouTube login) | Ported | Spotify playlists with the user's own OAuth token and TuneMyMusic's CSV export (Settings > Tools > Import); both land in a local playlist whose entries resolve to a playable source through search when played (`lib/net/integrations.dart`, `lib/net/provider_client.dart`'s `_importedStream`) |
 | Debug logs / playback diagnostics | Ported | A bounded log kept across restarts, shown and cleared in Settings > Tools (`lib/state/profiles.dart` DebugLog) |
 | Modules / packs system with script runtime (modules/) | Ported (via Mornye's system) | rust/src/extensions: QuickJS sandbox, manifest + permission checks; installed from Mornye repositories (lib/net/extension_repo.dart). Not the sora-private graph editor |
 | App manager graph editor (settings/appmanager) | Not portable as is | edits the module graph above |
