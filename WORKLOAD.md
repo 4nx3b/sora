@@ -212,3 +212,10 @@ Tests: the replay protocol in `rust/src/extensions/runtime.rs` (queued →
 answered → replayed search completes), the glow toggle in the settings
 persistence round trip, and the iOS shell test now asserting the band is
 *gone* and the pages sit under the standing glass. CI runs the rest.
+
+## Verification (round five, first fix cycle)
+
+- Clippy: `RequestKey` was private under the public `HostState::answered` —
+  it is public now (with its own doc note). The Rust tests had already
+  passed on the failing run, including the new replay-protocol test.
+- Analyze: `utf8.decode` takes `allowMalformed`, not `allowInvalid`. Fixed.

@@ -43,11 +43,11 @@ pub enum RuntimeError {
     NoFunction(String),
 }
 
-/// Everything the host keeps for one loaded extension.
-/// One plugin request, as Dart needs to replay it: the content of the call
-/// the plugin made to `host.request`.
+/// One plugin request as the answered store keys it: the content of the
+/// call the plugin made to `host.request`. Public because `HostState`
+/// (also public) carries it; nothing outside this module makes one.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-struct RequestKey {
+pub struct RequestKey {
     url: String,
     method: String,
     body: String,
@@ -55,6 +55,7 @@ struct RequestKey {
     user_agent: String,
 }
 
+/// Everything the host keeps for one loaded extension.
 #[derive(Default)]
 pub struct HostState {
     /// `storage.get/set/remove`, and `credentials.*` under a separate key space.

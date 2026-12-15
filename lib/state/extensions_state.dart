@@ -464,7 +464,7 @@ class ExtensionsController extends ChangeNotifier {
       return jsonEncode({
         'status': response.statusCode,
         'headers': response.headers,
-        'body': utf8.decode(response.bodyBytes, allowInvalid: true),
+        'body': utf8.decode(response.bodyBytes, allowMalformed: true),
       });
     } on Object catch (e) {
       return jsonEncode({'error': 'request failed: $e'});
