@@ -31,11 +31,21 @@ first and only then tries the no-login clients.
 ## Verification
 
 - Rust: unchanged this round; `cd rust && cargo test`, clippy `-D warnings`.
-- Flutter: `flutter pub get && flutter analyze && flutter test` — new deps:
-  `liquidum ^1.1.0` (iOS style), `webview_flutter ^4.14.1` (sign-in),
-  `file_picker ^13.6.3` (install-from-file), `crypto ^3.0.6` (SAPISIDHASH).
-- CI: three jobs as before, Flutter at 3.50.x, Gradle + pub caches added, the
-  same signature route (repository secrets or the debug-key warning).
+- Flutter: `flutter pub get && flutter analyze && flutter test` — 104 tests;
+  new deps: `liquidum ^1.1.0` (iOS style), `webview_flutter ^4.14.1`
+  (sign-in), `file_picker ^13.6.3` (install-from-file), `crypto ^3.0.6`
+  (SAPISIDHASH).
+- **CI run #52 on `flutter-rust-music` (9c631fe) is green end to end**: Rust
+  core, Flutter app (104 tests), Android build — arm64-v8a release APK,
+  10.2 MB, `libsora_core.so` verified inside, INTERNET permission now in the
+  generated release manifest. The fix cycle it took, for the record: the
+  manifest-permission sed had to stay on one YAML line; analyze then caught
+  the file_picker 13.x API change, the RepeatMode name clash with Flutter
+  3.50's widgets, two apostrophes, and a few unused imports; the settings
+  store's coalesced writes needed real completion semantics before the
+  persistence test could await them; the release lint on
+  webview_flutter_android crashed under JDK 17 (it calls a Java 21 API), so
+  the Android job runs JDK 21 and skips `lintVital` on plugin modules.
 
 ## Known gaps (next up, in order)
 
