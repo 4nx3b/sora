@@ -7,7 +7,6 @@ import 'dart:convert';
 import 'dart:io' as io;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sora/bridge/models.dart';
 import 'package:sora/net/fallback_sources.dart' as fallback;
 import 'package:sora/state/profiles.dart';
 import 'package:sora/state/stores.dart';
@@ -150,7 +149,7 @@ void main() {
 
   group('profiles', () {
     test('a passcode is cleaned to digits and kept', () {
-      final profile = const Profile(id: 'p', name: 'Test', passcode: '1234');
+      const profile = Profile(id: 'p', name: 'Test', passcode: '1234');
       expect(profile.passcode, '1234');
       expect(profile.toJson()['passcode'], '1234');
     });
