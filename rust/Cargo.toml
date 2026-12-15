@@ -25,6 +25,11 @@ url = "2.5"
 # The extension runtime runs Mornye's plugin JavaScript, at Mornye's pin.
 rquickjs = "=0.15.0"
 
+# rquickjs-sys ships no bindings for Android, so generate them there (as
+# Mornye does; CI installs libclang-dev). Host builds keep the prebuilt ones.
+[target.'cfg(target_os = "android")'.dependencies]
+rquickjs = { version = "=0.15.0", features = ["bindgen"] }
+
 [dev-dependencies]
 
 [profile.release]

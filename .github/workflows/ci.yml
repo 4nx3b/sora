@@ -75,6 +75,8 @@ jobs:
       - name: Build the Rust core for arm64-v8a
         # Hand-written C ABI (rust/src/ffi.rs) loaded by lib/bridge/native_core.dart.
         run: |
+          # bindgen needs libclang to generate rquickjs bindings for Android.
+          sudo apt-get update -qq && sudo apt-get install -y -qq libclang-dev
           rustup target add aarch64-linux-android
           cargo install cargo-ndk --locked
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
