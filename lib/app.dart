@@ -138,8 +138,8 @@ class _SoraAppState extends State<SoraApp> {
               builder: (context) {
                 final theme = SoraTheme.of(context);
                 // Mornye's scrolling on every page — home, search, library,
-                settings and the screens they push: the glide between the
-                ends, the bounce at them (lib/design/scroll_physics.dart).
+                // settings and the screens they push: the glide between
+                // the ends, the bounce at them (lib/design/scroll_physics.dart).
                 // WidgetsApp takes no scrollBehavior of its own (that is
                 // MaterialApp's), so the configuration wraps it.
                 return ScrollConfiguration(
