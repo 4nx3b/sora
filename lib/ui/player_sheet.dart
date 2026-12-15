@@ -162,7 +162,7 @@ class _MiniPill extends StatelessWidget {
           child: Semantics(
             button: true,
             label: 'Open player: ${track.title} by ${track.artist}',
-            child: GestureDetector(
+            child: Pressable(
               onTap: onOpen,
               child: Padding(
                 padding: const EdgeInsets.all(Space.x2),
@@ -463,7 +463,7 @@ class _TransportButton extends StatelessWidget {
         child: Builder(
           builder: (context) {
             final focused = Focus.of(context).hasFocus;
-            return GestureDetector(
+            return Pressable(
               onTap: onPressed,
               child: AnimatedContainer(
                 duration: theme.motion(Motion.d2),

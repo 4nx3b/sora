@@ -326,7 +326,7 @@ class _ShelfButton extends StatelessWidget {
           ),
         },
         child: Builder(
-          builder: (context) => GestureDetector(
+          builder: (context) => Pressable(
             onTap: onPressed,
             child: Container(
               // 44x44 touch target.

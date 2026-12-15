@@ -289,7 +289,7 @@ class _CloseButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: 'Close',
-      child: GestureDetector(
+      child: Pressable(
         onTap: () => Navigator.of(context).maybePop(),
         child: Container(
           width: 44,

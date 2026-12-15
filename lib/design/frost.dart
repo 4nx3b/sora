@@ -11,6 +11,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
+import '../design/motion.dart';
+
 import 'theme.dart';
 import 'tokens.dart';
 
@@ -144,7 +146,7 @@ class FrostScrim extends StatelessWidget {
       child: Semantics(
         button: onDismiss != null,
         label: onDismiss != null ? 'Close' : null,
-        child: GestureDetector(onTap: onDismiss, child: layer),
+        child: Pressable(onTap: onDismiss, child: layer),
       ),
     );
   }
@@ -196,7 +198,7 @@ class _GlassCardState extends State<GlassCard> with SingleTickerProviderStateMix
     return Semantics(
       label: widget.semanticLabel,
       button: widget.onTap != null,
-      child: GestureDetector(
+      child: Pressable(
         onTap: () {
           if (!theme.reducedMotion) _sheen.forward(from: 0);
           widget.onTap?.call();

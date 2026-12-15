@@ -7,6 +7,8 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import '../design/motion.dart';
+
 import '../design/theme.dart';
 import '../design/tokens.dart';
 import 'icons.dart';
@@ -95,7 +97,7 @@ class SettingRow extends StatelessWidget {
         child: Builder(
           builder: (context) {
             final focused = Focus.of(context).hasFocus;
-            return GestureDetector(
+            return Pressable(
               onTap: onTap,
               behavior: HitTestBehavior.opaque,
               child: Container(
@@ -150,7 +152,7 @@ class SoraSwitch extends StatelessWidget {
         child: Builder(
           builder: (context) {
             final focused = Focus.of(context).hasFocus;
-            return GestureDetector(
+            return Pressable(
               onTap: () => onChanged(!value),
               behavior: HitTestBehavior.opaque,
               // 44px target around a 28px control.
@@ -278,7 +280,7 @@ class _Segment extends StatelessWidget {
         child: Builder(
           builder: (context) {
             final focused = Focus.of(context).hasFocus;
-            return GestureDetector(
+            return Pressable(
               onTap: onTap,
               behavior: HitTestBehavior.opaque,
               child: AnimatedContainer(
@@ -421,7 +423,7 @@ class _BackButton extends StatelessWidget {
         child: Builder(
           builder: (context) {
             final focused = Focus.of(context).hasFocus;
-            return GestureDetector(
+            return Pressable(
               onTap: () => Navigator.of(context).maybePop(),
               behavior: HitTestBehavior.opaque,
               child: Container(

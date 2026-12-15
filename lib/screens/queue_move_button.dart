@@ -7,6 +7,8 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import '../design/motion.dart';
+
 import '../design/theme.dart';
 import '../design/tokens.dart';
 import '../ui/icons.dart';
@@ -46,7 +48,7 @@ class QueueMoveButton extends StatelessWidget {
         child: Builder(
           builder: (context) {
             final focused = Focus.of(context).hasFocus;
-            return GestureDetector(
+            return Pressable(
               onTap: onPressed,
               behavior: HitTestBehavior.opaque,
               child: Container(

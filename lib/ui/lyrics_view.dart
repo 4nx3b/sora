@@ -7,6 +7,8 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import '../design/motion.dart';
+
 import '../bridge/models.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
@@ -89,7 +91,7 @@ class _LyricsViewState extends State<LyricsView> {
         return Semantics(
           button: widget.lyrics.synced,
           selected: isActive,
-          child: GestureDetector(
+          child: Pressable(
             onTap: widget.lyrics.synced ? () => widget.onSeek(line.atMs) : null,
             child: Align(
               alignment: Alignment.centerLeft,

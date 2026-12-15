@@ -251,7 +251,7 @@ class _IconControl extends StatelessWidget {
         child: Builder(
           builder: (context) {
             final focused = Focus.of(context).hasFocus;
-            return GestureDetector(
+            return Pressable(
               onTap: onPressed,
               child: Container(
                 width: 44,

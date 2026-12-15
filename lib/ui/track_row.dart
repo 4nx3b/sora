@@ -6,6 +6,8 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import '../design/motion.dart';
+
 import '../bridge/models.dart';
 import '../data/sample_catalogue.dart';
 import '../design/theme.dart';
@@ -43,7 +45,7 @@ class TrackRow extends StatelessWidget {
             button: true,
             label: '${track.title}, ${track.artist}, ${track.durationLabel}',
             excludeSemantics: true,
-            child: GestureDetector(
+            child: Pressable(
               onTap: onOpen,
               behavior: HitTestBehavior.opaque,
               child: Row(
@@ -147,7 +149,7 @@ class _PlayControl extends StatelessWidget {
         child: Builder(
           builder: (context) {
             final focused = Focus.of(context).hasFocus;
-            return GestureDetector(
+            return Pressable(
               onTap: onPressed,
               child: Container(
                 width: 44,

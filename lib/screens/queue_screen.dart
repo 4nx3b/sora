@@ -8,6 +8,8 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import '../design/motion.dart';
+
 import '../app.dart' show kBottomInset;
 import '../bridge/models.dart';
 import '../design/theme.dart';
@@ -68,7 +70,7 @@ class _QueueScreenState extends State<QueueScreen> {
               button: true,
               label: 'Clear the queue',
               excludeSemantics: true,
-              child: GestureDetector(
+              child: Pressable(
                 onTap: _tracks.isEmpty ? null : widget.player.clearQueue,
                 behavior: HitTestBehavior.opaque,
                 child: Container(
@@ -165,7 +167,7 @@ class _QueueRow extends StatelessWidget {
                   ? '${track.title}, playing now'
                   : 'Play ${track.title}',
               excludeSemantics: true,
-              child: GestureDetector(
+              child: Pressable(
                 onTap: onPlay,
                 behavior: HitTestBehavior.opaque,
                 child: Container(
@@ -226,7 +228,7 @@ class _QueueRow extends StatelessWidget {
             button: true,
             label: 'Remove ${track.title} from the queue',
             excludeSemantics: true,
-            child: GestureDetector(
+            child: Pressable(
               onTap: onRemove,
               behavior: HitTestBehavior.opaque,
               child: SizedBox(

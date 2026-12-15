@@ -607,3 +607,98 @@ class _SkeletonScopeState extends State<SkeletonScope>
   Widget build(BuildContext context) =>
       SkeletonClock(notifier: _c, child: widget.child);
 }
+
+/// Every tap target's press response: a small scale-down and dim while held,
+/// a spring back on release and a faint lift on hover. Wrap any tappable thing
+/// in this instead of a bare GestureDetector, so the smallest control answers
+/// the finger. Reduced motion keeps the dim (state is still visible) and
+/// drops the scale.
+class Pressable extends StatefulWidget {
+  const Pressable({
+    super.key,
+    required this.child,
+    required this.onTap,
+    this.onLongPress,
+    this.semanticLabel,
+    this.pressedScale = 0.96,
+    this.behavior = HitTestBehavior.opaque,
+  });
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
+  /// When set, the target is announced as a button with this label.
+  final String? semanticLabel;
+
+  /// 0.96 for rows and cards, about 0.9 for small icon buttons.
+  final double pressedScale;
+  final HitTestBehavior behavior;
+
+  @override
+  State<Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<Pressable> {
+  bool _down = false;
+  bool _hover = false;
+
+  void _setDown(bool v) {
+    if (_down != v) setState(() => _down = v);
+  }
+
+  void _setHover(bool v) {
+    if (_hover != v) setState(() => _hover = v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = SoraTheme.of(context);
+    final enabled = widget.onTap != null || widget.onLongPress != null;
+    final double scale;
+    if (!enabled || theme.reducedMotion) {
+      scale = 1;
+    } else if (_down) {
+      scale = widget.pressedScale;
+    } else {
+      scale = _hover ? 1.01 : 1;
+    }
+    final double opacity = !enabled ? 0.45 : (_down ? 0.82 : 1);
+
+    Widget child = AnimatedScale(
+      scale: scale,
+      // In fast, out with a little spring.
+      duration: theme.motion(_down ? Motion.d1 : Motion.d3),
+      curve: _down ? Motion.ease : Curves.easeOutBack,
+      child: AnimatedOpacity(
+        opacity: opacity,
+        duration: theme.motion(Motion.d1),
+        curve: Motion.ease,
+        child: widget.child,
+      ),
+    );
+    child = MouseRegion(
+      onEnter: (_) => _setHover(true),
+      onExit: (_) => _setHover(false),
+      child: GestureDetector(
+        behavior: widget.behavior,
+        onTapDown: enabled ? (_) => _setDown(true) : null,
+        onTapUp: enabled ? (_) => _setDown(false) : null,
+        onTapCancel: enabled ? () => _setDown(false) : null,
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        child: child,
+      ),
+    );
+    final label = widget.semanticLabel;
+    if (label != null) {
+      child = Semantics(
+        button: true,
+        enabled: enabled,
+        label: label,
+        child: child,
+      );
+    }
+    return child;
+  }
+}

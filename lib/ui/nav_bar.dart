@@ -7,6 +7,8 @@ library;
 
 import 'package:flutter/widgets.dart';
 
+import '../design/motion.dart';
+
 import '../design/frost.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
@@ -90,7 +92,7 @@ class _NavItem extends StatelessWidget {
         child: Builder(
           builder: (context) {
             final focused = Focus.of(context).hasFocus;
-            return GestureDetector(
+            return Pressable(
               onTap: onTap,
               behavior: HitTestBehavior.opaque,
               child: Container(
