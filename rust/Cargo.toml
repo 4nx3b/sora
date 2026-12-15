@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.77"
 description = "Sora music core: providers, search, stream resolution, queue, cache and lyrics. All heavy work lives here."
-license = "GPL-2.0-only"
+license = "GPL-3.0-or-later"
 
 [lib]
 # staticlib/cdylib for cargokit (iOS/Android), rlib so the unit tests and host builds work.
