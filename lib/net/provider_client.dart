@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 
 import '../bridge/models.dart';
 import '../bridge/sora_core.dart';
+import 'innertube.dart' as innertube;
 
 class ProviderClient {
   ProviderClient({
@@ -41,8 +42,14 @@ class ProviderClient {
     final request = await _core.playerHttpRequest(videoId);
     if (request == null) return null;
     final body = await _send(request);
-    if (body == null) return null;
-    return _core.resolveStream(body);
+    final format = body == null ? null : await _core.resolveStream(body);
+    if (format != null) return format;
+    // sora-private's order: ANDROID_VR first, then IOS when VR has nothing
+    // playable (region, age gate, signed-only formats).
+    final ios = await _send(
+      innertube.playerRequest(videoId, innertube.InnerTubeClient.ios),
+    );
+    return ios == null ? null : _core.resolveStream(ios);
   }
 
   Future<String?> _send(CoreRequest r) async {

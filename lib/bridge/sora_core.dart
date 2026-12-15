@@ -9,6 +9,7 @@ library;
 
 import 'dart:async';
 
+import '../net/innertube.dart' as innertube;
 import 'models.dart';
 
 /// Set by `frb_generated.dart` once the dynamic library is loaded. Until the
@@ -113,8 +114,11 @@ class _FallbackCore implements SoraCore {
   @override
   Future<void> initEngine({required int cacheBudgetBytes}) async {}
 
+  Quality _quality = Quality.normal;
+
   @override
-  Future<List<Track>> ingestSearchResults(String query, String body) async => const [];
+  Future<List<Track>> ingestSearchResults(String query, String body) async =>
+      innertube.parseSearch(body);
 
   @override
   Future<List<Track>> rankTracks(String query, List<Track> tracks) async => tracks;
@@ -228,7 +232,7 @@ class _FallbackCore implements SoraCore {
   }
 
   @override
-  Future<void> setQuality(Quality quality) async {}
+  Future<void> setQuality(Quality quality) async => _quality = quality;
 
   @override
   Future<List<String>> chunkPlan(int total, int from, int chunkSize, int window) async {
@@ -273,15 +277,19 @@ class _FallbackCore implements SoraCore {
   @override
   Future<void> setOffline(bool offline) async {}
 
-  // No native library: no provider, so the UI falls back to local data.
+  // YouTube Music in Dart (lib/net/innertube.dart) until the Rust core is
+  // linked: WEB_REMIX search, ANDROID_VR player, direct audio URLs.
   @override
-  Future<CoreRequest?> searchHttpRequest(String query) async => null;
+  Future<CoreRequest?> searchHttpRequest(String query) async =>
+      query.trim().isEmpty ? null : innertube.searchRequest(query.trim());
 
   @override
-  Future<CoreRequest?> playerHttpRequest(String videoId) async => null;
+  Future<CoreRequest?> playerHttpRequest(String videoId) async =>
+      innertube.playerRequest(videoId, innertube.InnerTubeClient.androidVr);
 
   @override
-  Future<AudioFormat?> resolveStream(String body) async => null;
+  Future<AudioFormat?> resolveStream(String body) async =>
+      innertube.pickStream(body, _quality);
 
   // ── session: same rules as rust/src/session.rs ──
   final List<HistoryEntry> _history = [];
