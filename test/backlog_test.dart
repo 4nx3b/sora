@@ -222,8 +222,9 @@ void main() {
     });
 
     test('the json body unwraps the ttml field', () {
+      // Raw string: the JSON's own \" escapes stay, as served.
       const body =
-          '{"ttml":"<p begin=\"00:13.45\" end=\"1\">First light</p>"}';
+          r'{"ttml":"<p begin=\"00:13.45\" end=\"1\">First light</p>"}';
       expect(fallback.betterlyricsLyrics(body), contains('[00:13.45]First light'));
       expect(fallback.betterlyricsLyrics('{"ttml":""}'), isNull);
     });
@@ -331,7 +332,7 @@ void main() {
   group('TuneMyMusic exports', () {
     test('a named-header CSV parses wherever its columns sit', () {
       const csv = 'Artist,Title,Length\n'
-          'Hana Oyama,\\"Night, Ferry\\",3:45\n'
+          'Hana Oyama,"Night, Ferry",3:45\n'
           'Mera Low,Quay Wall,4:02\n';
       final rows = integrations.parseExportCsv(csv);
       expect(rows, hasLength(2));

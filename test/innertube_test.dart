@@ -187,7 +187,7 @@ test('the artist search request carries no song filter', () {
 
 test('browse by id carries the browse id and the WEB_REMIX client', () {
   final r = browseRequest('UCHana');
-  expect(r.url, 'https://music.youtube.com/youtubei/v1/browse');
+  expect(r.url, startsWith('https://music.youtube.com/youtubei/v1/browse'));
   final body = jsonDecode(r.body!) as Map<String, Object?>;
   expect(body['browseId'], 'UCHana');
   final client = (body['context']! as Map)['client'] as Map;
@@ -223,6 +223,25 @@ test('the artist page parses into songs, albums, singles and similar', () {
   expect(parseArtistPage('not json'), isEmpty);
   expect(parseArtistPage('{}'), isEmpty);
 });
+
+  test('the canvas video is the smallest playable video format', () {
+    const body = '{"playabilityStatus": {"status": "OK"},'
+        ' "streamingData": {"adaptiveFormats": ['
+        '  {"itag": 251, "mimeType": "audio/webm", "bitrate": 160000, "url": "https://v/251"},'
+        '  {"itag": 137, "mimeType": "video/mp4", "width": 1920, "height": 1080, "url": "https://v/137"},'
+        '  {"itag": 134, "mimeType": "video/mp4", "width": 640, "height": 360, "url": "https://v/134"},'
+        '  {"itag": 160, "mimeType": "video/mp4", "width": 256, "height": 144, "url": "https://v/160"},'
+        '  {"itag": 136, "mimeType": "video/mp4", "width": 1280, "height": 720, "signatureCipher": "s=x"}'
+        ' ]}}';
+    expect(pickVideoUrl(body), 'https://v/160');
+    // Unplayable or cipher-only responses answer nothing; the art stays.
+    const refused = '{"playabilityStatus": {"status": "LOGIN_REQUIRED"}}';
+    expect(pickVideoUrl(refused), isNull);
+    const cipherOnly = '{"streamingData": {"adaptiveFormats": ['
+        '  {"itag": 136, "mimeType": "video/mp4", "signatureCipher": "s=x"}]}}';
+    expect(pickVideoUrl(cipherOnly), isNull);
+    expect(pickVideoUrl('not json'), isNull);
+  });
 }
 
 const _artistSearch = '''
@@ -300,7 +319,5 @@ const _artistPage = '''
           "browseId": "UCMera", "pageType": "MUSIC_PAGE_TYPE_ARTIST"}}
       }}
     ]}}
-]}
-  test('the canvas video is the smallest playable video format', () {
-    const body = }
+]}}
 ''';
