@@ -112,7 +112,9 @@ jobs:
           KEY_PASSWORD: ${{ secrets.SORA_KEY_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_B64" ]; then
-            echo "No SORA_KEYSTORE_BASE64 secret: keeping debug-key signing."
+            # Each runner makes a new debug key, so this APK will NOT install
+            # over a previous build (INSTALL_FAILED_UPDATE_INCOMPATIBLE).
+            echo "::warning title=APK signed with a throwaway debug key::Add SORA_KEYSTORE_BASE64, SORA_KEYSTORE_PASSWORD, SORA_KEY_ALIAS and SORA_KEY_PASSWORD repository secrets so every build shares one signature and installs as an update."
             exit 0
           fi
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
