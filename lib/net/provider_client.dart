@@ -254,6 +254,40 @@ class ProviderClient {
     return tracks.isEmpty ? null : tracks;
   }
 
+  /// An artist's InnerTube page (FEATURES.md, "Artist songs / albums /
+  /// similar subpages"): an unfiltered search resolves their channel id
+  /// unless [browseId] is known (the similar-artist tiles carry it), then the
+  /// page is browsed. Null when the artist cannot be resolved or the page
+  /// cannot be fetched — the catalogue-only page stays.
+  Future<innertube.ArtistPage?> artistPage(String name, {String? browseId}) async {
+    final id = browseId ?? await _resolveArtist(name);
+    if (id == null) return null;
+    final body = await _send(innertube.browseRequest(id, auth: _auth));
+    if (body == null) return null;
+    final page = innertube.parseArtistPage(body);
+    return page.isEmpty ? null : page;
+  }
+
+  /// An artist's channel id: an unfiltered search for their name, whose top
+  /// result links the artist page. The song filter would strip that row out.
+  Future<String?> _resolveArtist(String name) async {
+    final search = await _send(innertube.artistSearchRequest(name));
+    if (search == null) return null;
+    return innertube.parseArtistBrowseId(search);
+  }
+
+  /// An album's tracks through its InnerTube browse id (an MPREb page), or
+  /// null when the album cannot be browsed.
+  Future<List<Track>?> albumTracks(Album album) async {
+    if (album.provider != 'innertube' || album.id.isEmpty) return null;
+    final body = await _send(
+      innertube.browseRequest(album.id, auth: _auth),
+    );
+    if (body == null) return null;
+    final tracks = innertube.parseTracks(body);
+    return tracks.isEmpty ? null : tracks;
+  }
+
   // ── the account's library, all signed-in ──
 
   /// The account's liked songs, or null when signed out or unreachable.

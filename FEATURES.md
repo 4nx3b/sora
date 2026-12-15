@@ -90,7 +90,7 @@ Status key:
 | Album page | Ported | lib/screens/detail_sheet.dart |
 | Artist page | Ported | lib/screens/artist_screen.dart |
 | Artist bio | Ported | The Wikipedia REST summary on the artist page (`lib/net/integrations.dart`) |
-| Artist songs / albums / similar subpages | Partial | The artist page lists its tracks and releases; the account-free "songs/albums/similar" browse tabs from InnerTube are planned |
+| Artist songs / albums / similar subpages | Ported | The artist page resolves the artist's channel through an unfiltered InnerTube search, then browses it: the real top songs (playable), the album and single carousels (tap → the album page browses its own tracks), and the similar-artist tiles that open the next page by channel id (lib/net/innertube.dart, lib/screens/artist_screen.dart) |
 | Playlists: local, online, auto, top, cached | Ported | Local playlists persisted (create/rename/remove/add/reorder); the account's playlists online when signed in; the top-tracks playlist; downloads play as the cached set (Library > Playlists) |
 | Explore / Browse / genre pages | Ported | The moods-and-genres chips on home (FEmusic_moods_and_genres, its own params per chip); a chip's shelf loads and plays (`exploreChips`, `exploreShelf`) |
 | Edit home layout (EditHomeSheet) | Ported | The layout editor on home: every shelf shown or hidden, persisted (Settings carries the hidden shelves) |

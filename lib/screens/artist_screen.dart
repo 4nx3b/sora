@@ -12,7 +12,9 @@ import '../data/sample_catalogue.dart' as catalogue;
 import '../design/motion.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
+import '../net/innertube.dart' as innertube;
 import '../net/integrations.dart' show WikipediaBio;
+import '../net/provider_client.dart';
 import '../state/player_state.dart';
 import '../ui/controls.dart';
 import '../ui/key_art.dart';
@@ -20,19 +22,24 @@ import '../ui/poster.dart';
 import '../ui/track_row.dart';
 import 'detail_sheet.dart';
 
-/// Push the artist page for [name].
+/// Push the artist page for [name], by their channel id when the caller
+/// knows it (the similar-artist tiles carry one, so they skip the search).
 Future<void> showArtist(
   BuildContext context,
   String name,
-  PlayerController player,
-) {
+  PlayerController player, {
+  String? browseId,
+}) {
   final theme = SoraTheme.of(context);
   return Navigator.of(context).push(
     PageRouteBuilder<void>(
       transitionDuration: theme.motion(Motion.swap),
       reverseTransitionDuration: theme.motion(Motion.d3),
-      pageBuilder: (context, _, __) =>
-          ArtistScreen(name: name, player: player),
+      pageBuilder: (context, _, __) => ArtistScreen(
+        name: name,
+        player: player,
+        browseId: browseId,
+      ),
       transitionsBuilder: (context, animation, _, child) {
         if (SoraTheme.of(context).reducedMotion) return child;
         final curved = CurvedAnimation(parent: animation, curve: Motion.ease);
@@ -50,10 +57,19 @@ Future<void> showArtist(
 }
 
 class ArtistScreen extends StatefulWidget {
-  const ArtistScreen({super.key, required this.name, required this.player});
+  const ArtistScreen({
+    super.key,
+    required this.name,
+    required this.player,
+    this.browseId,
+  });
 
   final String name;
   final PlayerController player;
+
+  /// The artist's channel id, when the caller knows it: the browse goes
+  /// straight there instead of resolving through a search.
+  final String? browseId;
 
   @override
   State<ArtistScreen> createState() => _ArtistScreenState();
@@ -65,16 +81,40 @@ class _ArtistScreenState extends State<ArtistScreen> {
   /// no page.
   String? _bio;
 
+  /// The artist's InnerTube page (FEATURES.md, "Artist songs / albums /
+  /// similar subpages"): their real top songs, releases and similar artists,
+  /// merged into the catalogue page below. Null when unreachable — the
+  /// catalogue-only page stays.
+  innertube.ArtistPage? _remote;
+  late final ProviderClient _client = ProviderClient();
+
   @override
   void initState() {
     super.initState();
     _loadBio();
+    _loadRemote();
+  }
+
+  @override
+  void dispose() {
+    _client.close();
+    super.dispose();
   }
 
   Future<void> _loadBio() async {
     final bio = await const WikipediaBio().artist(widget.name);
     if (mounted && bio != null) {
       setState(() => _bio = bio);
+    }
+  }
+
+  Future<void> _loadRemote() async {
+    final page = await _client.artistPage(
+      widget.name,
+      browseId: widget.browseId,
+    );
+    if (mounted && page != null) {
+      setState(() => _remote = page);
     }
   }
 
@@ -86,12 +126,20 @@ class _ArtistScreenState extends State<ArtistScreen> {
     final c = theme.colors;
     final gutter = Space.gutter(MediaQuery.sizeOf(context).width);
 
+    final remote = _remote;
     final tracks = <Track>[
       if (catalogue.featured.artist == name) catalogue.featured,
       ...catalogue.recentlyPlayed.where((t) => t.artist == name),
+      // The artist's real top songs off InnerTube, playable as they are.
+      ...?remote?.songs,
     ];
-    final releases =
-        catalogue.albums.where((a) => a.artist == name).toList(growable: false);
+    final releases = <Album>[
+      ...catalogue.albums.where((a) => a.artist == name),
+      // Their albums and singles off the carousels, tappable into their own
+      // pages (the detail sheet fetches a remote album's tracks itself).
+      ...?remote?.albums,
+      ...?remote?.singles,
+    ];
 
     return Container(
       color: c.surface,
@@ -125,7 +173,8 @@ class _ArtistScreenState extends State<ArtistScreen> {
                             '${releases.length} release'
                             '${releases.length == 1 ? '' : 's'} · '
                             '${tracks.length} track'
-                            '${tracks.length == 1 ? '' : 's'} here',
+                            '${tracks.length == 1 ? '' : 's'}'
+                            '${remote == null ? ' here' : ''}',
                             style: theme.type.sm.copyWith(color: c.text3),
                           ),
                           const SizedBox(height: Space.x3),
@@ -191,7 +240,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
                 if (tracks.isNotEmpty) ...[
                   const SizedBox(height: Space.x9),
                   Text(
-                    'TRACKS',
+                    remote == null ? 'TRACKS' : 'SONGS',
                     style: theme.type.kicker.copyWith(color: c.text3),
                   ),
                   const SizedBox(height: Space.x4),
@@ -207,6 +256,44 @@ class _ArtistScreenState extends State<ArtistScreen> {
                             showTrackDetail(context, tracks[i], player),
                       ),
                     ),
+                ],
+                // Similar artists, straight off the page's own carousel:
+                // each tile opens that artist's page by their channel id,
+                // which skips the resolving search.
+                if (remote != null && remote.similar.isNotEmpty) ...[
+                  const SizedBox(height: Space.x9),
+                  Text(
+                    'SIMILAR ARTISTS',
+                    style: theme.type.kicker.copyWith(color: c.text3),
+                  ),
+                  const SizedBox(height: Space.x4),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (var i = 0; i < remote.similar.length; i++) ...[
+                          if (i > 0) const SizedBox(width: Space.x4),
+                          SizedBox(
+                            width: 150,
+                            child: PosterCard(
+                              title: remote.similar[i].name,
+                              subtitle: 'Artist',
+                              fact: remote.similar[i].subscribers,
+                              seed:
+                                  catalogue.artSeed(remote.similar[i].browseId),
+                              onTap: () => showArtist(
+                                context,
+                                remote.similar[i].name,
+                                player,
+                                browseId: remote.similar[i].browseId,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ],
               ],
             ),
