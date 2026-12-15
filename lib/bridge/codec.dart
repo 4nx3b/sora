@@ -213,6 +213,17 @@ List<GeniusHit> geniusHitsFromJson(Object? v) => _list(v)
     })
     .toList(growable: false);
 
+List<SimpMusicHit> simpmusicHitsFromJson(Object? v) => _list(v)
+    .map((e) {
+      final m = _map(e);
+      return SimpMusicHit(
+        videoId: m['video_id'] as String,
+        title: m['title'] as String,
+        artist: m['artist'] as String,
+      );
+    })
+    .toList(growable: false);
+
 Map<String, Object?> exportTagsToJson(ExportTags t) => {
       'title': t.title,
       'artist': t.artist,

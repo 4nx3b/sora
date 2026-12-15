@@ -138,6 +138,19 @@ abstract class SoraCore {
   Future<CoreRequest?> geniusPageRequest(String url);
   Future<String?> geniusExtractLyrics(String html);
 
+  // The token-less lyric sources: BetterLyrics, YouLyPlus, SimpMusic, Paxsenix.
+  Future<CoreRequest?> betterlyricsLyricsRequest(String title, String artist, int durationSec);
+  Future<String?> betterlyricsLyrics(String body);
+  Future<List<String>> youlyplusMirrors();
+  Future<CoreRequest?> youlyplusLyricsRequest(String mirror, String title, String artist, int durationSec);
+  Future<String?> youlyplusLyrics(String body);
+  Future<CoreRequest?> simpmusicSearchRequest(String query);
+  Future<List<SimpMusicHit>> simpmusicHits(String body);
+  Future<CoreRequest?> simpmusicLyricsRequest(String videoId);
+  Future<String?> simpmusicLyrics(String body);
+  Future<CoreRequest?> paxsenixLyricsRequest(String title, String artist);
+  Future<String?> paxsenixLyrics(String body);
+
   // The preload planner: which upcoming tracks to resolve, and when.
   Future<List<PreloadStep>> preloadPlan(int durationMs, int positionMs);
 
@@ -567,6 +580,53 @@ class _FallbackCore implements SoraCore {
   @override
   Future<String?> geniusExtractLyrics(String html) async =>
       local_sources.geniusExtractLyrics(html);
+
+  @override
+  Future<CoreRequest?> betterlyricsLyricsRequest(String title, String artist, int durationSec) async =>
+      local_sources.betterlyricsLyricsRequest(title, artist, durationSec);
+
+  @override
+  Future<String?> betterlyricsLyrics(String body) async =>
+      local_sources.betterlyricsLyrics(body);
+
+  @override
+  Future<List<String>> youlyplusMirrors() async =>
+      local_sources.youlyplusMirrors;
+
+  @override
+  Future<CoreRequest?> youlyplusLyricsRequest(
+      String mirror, String title, String artist, int durationSec) async {
+    if (!local_sources.youlyplusMirrors.contains(mirror)) return null;
+    return local_sources.youlyplusLyricsRequest(mirror, title, artist, durationSec);
+  }
+
+  @override
+  Future<String?> youlyplusLyrics(String body) async =>
+      local_sources.youlyplusLyrics(body);
+
+  @override
+  Future<CoreRequest?> simpmusicSearchRequest(String query) async =>
+      local_sources.simpmusicSearchRequest(query);
+
+  @override
+  Future<List<SimpMusicHit>> simpmusicHits(String body) async =>
+      local_sources.simpmusicHits(body);
+
+  @override
+  Future<CoreRequest?> simpmusicLyricsRequest(String videoId) async =>
+      local_sources.simpmusicLyricsRequest(videoId);
+
+  @override
+  Future<String?> simpmusicLyrics(String body) async =>
+      local_sources.simpmusicLyrics(body);
+
+  @override
+  Future<CoreRequest?> paxsenixLyricsRequest(String title, String artist) async =>
+      local_sources.paxsenixLyricsRequest(title, artist);
+
+  @override
+  Future<String?> paxsenixLyrics(String body) async =>
+      local_sources.paxsenixLyrics(body);
 
   @override
   Future<List<PreloadStep>> preloadPlan(int durationMs, int positionMs) async {

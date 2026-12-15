@@ -18,7 +18,7 @@ import 'audio/audio_sink.dart';
 import 'audio/media_session.dart';
 import 'bridge/native_core.dart';
 import 'bridge/sora_core.dart';
-import 'net/lyrics_client.dart';
+import 'net/lyrics_multi.dart';
 import 'net/provider_client.dart';
 import 'net/ytm_auth.dart';
 import 'state/downloads.dart';
@@ -52,10 +52,16 @@ Future<void> main() async {
   // Two players, so the next track can crossfade under the current one
   // (FEATURES.md, "Crossfade"); without a crossfade it is a plain player.
   final sink = CrossfadeSink();
+  // The lyric sources in the settings' priority (LRCLIB, KuGou, the two
+  // tokened ones and the four token-less ones round seven added).
+  final multiLyrics = MultiSourceLyrics(
+    core: SoraCore.instance,
+    orderProvider: () => lyricOrderFromIds(settings.lyricsSourceOrder),
+  );
   final player = PlayerController(
     sink: sink,
     client: ProviderClient(),
-    lyrics: LyricsClient(),
+    lyrics: multiLyrics,
   );
   sink.onEnded = player.sinkEnded;
 

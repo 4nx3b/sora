@@ -97,8 +97,20 @@ class SettingsController extends ChangeNotifier {
   List<String> _providerOrder = ['local', 'innertube', 'jiosaavn', 'navidrome', 'soundcloud'];
   List<String> get providerOrder => List.unmodifiable(_providerOrder);
 
-  /// The lyric source priority, as ids (Settings > Lyrics).
-  List<String> _lyricsSourceOrder = ['lrclib', 'kugou', 'musixmatch', 'genius'];
+  /// All lyric source ids, the default order among them. A saved order that
+  /// predates a source gets the new ids appended at restore.
+  static const knownLyricSourceIds = [
+    'lrclib',
+    'kugou',
+    'musixmatch',
+    'genius',
+    'betterlyrics',
+    'youlyplus',
+    'simpmusic',
+    'paxsenix',
+  ];
+
+  List<String> _lyricsSourceOrder = knownLyricSourceIds;
   List<String> get lyricsSourceOrder => List.unmodifiable(_lyricsSourceOrder);
 
   /// SoundCloud's public client id (its web token), when the user set one.
@@ -331,10 +343,19 @@ class SettingsController extends ChangeNotifier {
       }
     }
     if (saved['lyricsSourceOrder'] is List<Object?>) {
-      _lyricsSourceOrder = [
-        for (final id in saved['lyricsSourceOrder'] as List<Object?>)
-          if (id is String) id,
-      ];
+      // Unknown ids go, duplicates go, and the sources a saved order predates
+      // get appended — otherwise an old order would hide the new sources.
+      final known = {...knownLyricSourceIds};
+      final kept = <String>[];
+      for (final id in saved['lyricsSourceOrder'] as List<Object?>) {
+        if (id is String && known.contains(id) && !kept.contains(id)) {
+          kept.add(id);
+        }
+      }
+      for (final id in knownLyricSourceIds) {
+        if (!kept.contains(id)) kept.add(id);
+      }
+      _lyricsSourceOrder = kept;
     }
     _soundcloudClientId = saved['soundcloudClientId'] as String? ?? '';
     _musixmatchToken = saved['musixmatchToken'] as String? ?? '';
@@ -566,7 +587,15 @@ class SettingsController extends ChangeNotifier {
   }
 
   void setLyricsSourceOrder(List<String> order) {
-    _lyricsSourceOrder = order;
+    // The sheet can only move ids it shows, but a stray or unknown id would
+    // make the lyrics fetcher skip silently — keep it to the known set.
+    final known = {...knownLyricSourceIds};
+    final seen = <String>{};
+    final kept = <String>[];
+    for (final id in order) {
+      if (known.contains(id) && seen.add(id)) kept.add(id);
+    }
+    _lyricsSourceOrder = kept;
     notifyListeners();
     _save();
   }

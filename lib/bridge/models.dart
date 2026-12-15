@@ -415,6 +415,19 @@ class GeniusHit {
   final String url;
 }
 
+/// A SimpMusic search hit: the video id its lyrics hang off.
+class SimpMusicHit {
+  const SimpMusicHit({
+    required this.videoId,
+    required this.title,
+    required this.artist,
+  });
+
+  final String videoId;
+  final String title;
+  final String artist;
+}
+
 /// The tags an export writes (mirrors `VorbisComment` in rust/src/tags.rs).
 class ExportTags {
   const ExportTags({this.title, this.artist, this.album});

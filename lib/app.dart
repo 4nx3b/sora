@@ -24,7 +24,7 @@ import 'design/motion.dart';
 import 'design/scroll_physics.dart';
 import 'design/theme.dart';
 import 'design/tokens.dart';
-import 'net/lyrics_client.dart';
+import 'net/lyrics_multi.dart';
 import 'net/provider_client.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
@@ -74,8 +74,12 @@ class _SoraAppState extends State<SoraApp> {
       PlayerController(
         sink: JustAudioSink(),
         client: ProviderClient(),
-        // LRCLIB lookup when the player's lyrics pane is empty.
-        lyrics: LyricsClient(),
+        // The multi-source lookup, the settings' priority every time.
+        lyrics: MultiSourceLyrics(
+          core: SoraCore.instance,
+          orderProvider: () =>
+              lyricOrderFromIds(_settings.lyricsSourceOrder),
+        ),
       );
   late final SettingsController _settings =
       widget.settings ?? SettingsController();

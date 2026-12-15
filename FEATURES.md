@@ -38,8 +38,12 @@ Status key:
 | KuGou | Ported | The public krc.kugou.com search and download, the XOR+gzip `.krc` decrypt and the KRC→LRC conversion in Rust (`rust/src/lyrics_sources.rs`) |
 | Musixmatch | Ported | matcher/richsync/plain with the user's own token (Settings > Lyrics), in Rust |
 | Genius | Ported | The API search plus the song page's lyrics markup, stripped to plain text; the user's own token (Settings > Lyrics) |
-| Source priority sheet (LyricsSourcesSheet) | Ported | Settings > Lyrics: the four sources ordered with move buttons and their tokens (`rust/src/api.rs`, `lib/screens/settings_backlog_screens.dart`) |
-| BetterLyrics, DirectLyrics, YouLyPlus, SimpMusic, Paxsenix | Planned | Each is another separate HTTP client in Rust; the priority sheet they plug into is built and takes them |
+| Source priority sheet (LyricsSourcesSheet) | Ported | Settings > Lyrics: the eight sources ordered with move buttons and their tokens (`rust/src/api.rs`, `lib/screens/settings_backlog_screens.dart`); the player fetches through the user's list (`lib/net/lyrics_multi.dart`, wired in `lib/state/player_state.dart`) |
+| BetterLyrics | Ported | `lyrics-api.boidu.dev/getLyrics`: title/artist/duration in, TTML out, flattened to synced LRC in Rust (`ttml_to_lrc`, clock and offset `begin` forms) |
+| YouLyPlus | Ported | The Lyrics+ community mirrors, tried in turn until one answers (`rust/src/lyrics_sources.rs`) |
+| SimpMusic | Ported | `api-lyrics.simpmusic.org`: search finds the video id, the per-video row answers synced LRC or plain text |
+| Paxsenix | Ported | The `lyrics.paxsenix.org` Apple Music lyrics relay: ready `lrc` (inline word stamps stripped), `content` rows, or `plain` |
+| DirectLyrics | Not portable | the site is gone — directlyrics.com serves a parked redirect, so there is no page left to read |
 | Island lyrics (IslandLyrics) | Not portable | uses Android's Dynamic-Island-style notification surfaces |
 
 ## Playback

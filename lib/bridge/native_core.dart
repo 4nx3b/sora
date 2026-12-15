@@ -428,6 +428,65 @@ class NativeCore implements SoraCore {
       _invoke('genius_extract_lyrics', {'html': html}) as String?;
 
   @override
+  Future<CoreRequest?> betterlyricsLyricsRequest(String title, String artist, int durationSec) async =>
+      requestFromJson(_invoke('betterlyrics_lyrics_request', {
+        'title': title,
+        'artist': artist,
+        'duration_sec': durationSec,
+      }));
+
+  @override
+  Future<String?> betterlyricsLyrics(String body) async =>
+      _invoke('betterlyrics_lyrics', {'body': body}) as String?;
+
+  @override
+  Future<List<String>> youlyplusMirrors() async => stringsFromJson(
+        _invoke('youlyplus_mirrors', const {}),
+      );
+
+  @override
+  Future<CoreRequest?> youlyplusLyricsRequest(
+      String mirror, String title, String artist, int durationSec) async {
+    return requestFromJson(_invoke('youlyplus_lyrics_request', {
+      'mirror': mirror,
+      'title': title,
+      'artist': artist,
+      'duration_sec': durationSec,
+    }));
+  }
+
+  @override
+  Future<String?> youlyplusLyrics(String body) async =>
+      _invoke('youlyplus_lyrics', {'body': body}) as String?;
+
+  @override
+  Future<CoreRequest?> simpmusicSearchRequest(String query) async =>
+      requestFromJson(_invoke('simpmusic_search_request', {'query': query}));
+
+  @override
+  Future<List<SimpMusicHit>> simpmusicHits(String body) async =>
+      simpmusicHitsFromJson(_invoke('simpmusic_hits', {'body': body}));
+
+  @override
+  Future<CoreRequest?> simpmusicLyricsRequest(String videoId) async =>
+      requestFromJson(_invoke('simpmusic_lyrics_request', {'video_id': videoId}));
+
+  @override
+  Future<String?> simpmusicLyrics(String body) async =>
+      _invoke('simpmusic_lyrics', {'body': body}) as String?;
+
+  @override
+  Future<CoreRequest?> paxsenixLyricsRequest(String title, String artist) async =>
+      requestFromJson(_invoke('paxsenix_lyrics_request', {
+        'title': title,
+        'artist': artist,
+      }));
+
+  @override
+  Future<String?> paxsenixLyrics(String body) async =>
+      _invoke('paxsenix_lyrics', {'body': body}) as String?;
+
+  @override
   Future<List<PreloadStep>> preloadPlan(int durationMs, int positionMs) async =>
       preloadStepsFromJson(_invoke('preload_plan', {
         'duration_ms': durationMs,

@@ -188,6 +188,30 @@ pub fn dispatch(method: &str, a: &Value) -> Result<Value, String> {
         "genius_hits" => to(api::genius_hits(arg(a, "body")?)),
         "genius_page_request" => to(api::genius_page_request(arg(a, "url")?)),
         "genius_extract_lyrics" => to(api::genius_extract_lyrics(arg(a, "html")?)),
+        // the token-less lyric sources of round seven
+        "betterlyrics_lyrics_request" => to(api::betterlyrics_lyrics_request(
+            arg(a, "title")?,
+            arg(a, "artist")?,
+            arg(a, "duration_sec")?,
+        )),
+        "betterlyrics_lyrics" => to(api::betterlyrics_lyrics(arg(a, "body")?)),
+        "youlyplus_mirrors" => to(api::youlyplus_mirrors()),
+        "youlyplus_lyrics_request" => to(api::youlyplus_lyrics_request(
+            arg(a, "mirror")?,
+            arg(a, "title")?,
+            arg(a, "artist")?,
+            arg(a, "duration_sec")?,
+        )),
+        "youlyplus_lyrics" => to(api::youlyplus_lyrics(arg(a, "body")?)),
+        "simpmusic_search_request" => to(api::simpmusic_search_request(arg(a, "query")?)),
+        "simpmusic_hits" => to(api::simpmusic_hits(arg(a, "body")?)),
+        "simpmusic_lyrics_request" => to(api::simpmusic_lyrics_request(arg(a, "video_id")?)),
+        "simpmusic_lyrics" => to(api::simpmusic_lyrics(arg(a, "body")?)),
+        "paxsenix_lyrics_request" => to(api::paxsenix_lyrics_request(
+            arg(a, "title")?,
+            arg(a, "artist")?,
+        )),
+        "paxsenix_lyrics" => to(api::paxsenix_lyrics(arg(a, "body")?)),
         "preload_plan" => to(api::preload_plan(
             arg(a, "duration_ms")?,
             arg(a, "position_ms")?,

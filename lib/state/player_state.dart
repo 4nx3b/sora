@@ -21,7 +21,8 @@ import 'package:flutter/foundation.dart';
 import '../audio/audio_sink.dart';
 import '../bridge/models.dart';
 import '../bridge/sora_core.dart';
-import '../net/lyrics_client.dart';
+
+import '../net/lyrics_multi.dart';
 import '../net/provider_client.dart';
 import 'downloads.dart';
 import 'extensions_state.dart';
@@ -34,7 +35,7 @@ class PlayerController extends ChangeNotifier {
     SoraCore? core,
     AudioSink? sink,
     ProviderClient? client,
-    LyricsClient? lyrics,
+    MultiSourceLyrics? lyrics,
   })  : _core = core ?? SoraCore.instance,
         _sink = sink,
         _client = client,
@@ -47,7 +48,7 @@ class PlayerController extends ChangeNotifier {
   final SoraCore _core;
   final AudioSink? _sink;
   final ProviderClient? _client;
-  final LyricsClient? _lyricsClient;
+  final MultiSourceLyrics? _lyricsClient;
   StreamSubscription<Duration>? _positionSub;
   Timer? _ticker;
 
@@ -368,15 +369,17 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Looks up synced lyrics for the current track (LRCLIB) and installs them.
-  /// False when there is no current track, no client or no match.
+  /// Looks up lyrics for the current track through the priority list the
+  /// settings hold (LRCLIB first by default, then KuGou, the two tokened
+  /// sources, and the four token-less ones) and installs the first answer.
+  /// False when there is no current track, no fetcher or no match.
   Future<bool> refreshLyrics() async {
     final track = _snapshot.current;
     final client = _lyricsClient;
     if (track == null || client == null) return false;
-    final lrc = await client.searchLrc(track.title, track.artist);
-    if (lrc == null) return false;
-    await setLyrics(lrc);
+    final result = await client.lookup(track);
+    if (result == null) return false;
+    await setLyrics(result.lrc);
     return true;
   }
 

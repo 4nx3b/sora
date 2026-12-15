@@ -511,6 +511,289 @@ String? geniusExtractLyrics(String html) {
   return lyrics.isEmpty ? null : lyrics;
 }
 
+// ── BetterLyrics ────────────────────────────────────────────────────────────
+
+CoreRequest betterlyricsLyricsRequest(String title, String artist, int durationSec) {
+  final query = StringBuffer()
+    ..write('s=${Uri.encodeQueryComponent(title)}')
+    ..write('&a=${Uri.encodeQueryComponent(artist)}');
+  if (durationSec > 0) query.write('&d=$durationSec');
+  return CoreRequest(
+    method: 'GET',
+    url: 'https://lyrics-api.boidu.dev/getLyrics?$query',
+    headers: const [
+      CoreHeader(
+        name: 'User-Agent',
+        value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      ),
+      CoreHeader(name: 'Accept', value: 'application/json'),
+    ],
+  );
+}
+
+String? betterlyricsLyrics(String body) {
+  final root = _decode(body);
+  final ttml = root is Map<String, Object?> ? root['ttml'] : null;
+  if (ttml is! String) return null;
+  final lrc = ttmlToLrc(ttml);
+  return lrc.trim().isEmpty ? null : lrc;
+}
+
+/// The fallback twin of `ttml_to_lrc`: every `<p begin="…">` line becomes one
+/// `[mm:ss.cc]` LRC line, tags stripped and entities unescaped.
+String ttmlToLrc(String ttml) {
+  final out = StringBuffer();
+  for (final block in ttml.split('<p ').skip(1)) {
+    final close = block.indexOf('</p>');
+    if (close < 0) continue;
+    final body = block.substring(0, close);
+    final begin = _attrValue(body, 'begin');
+    final ms = begin == null ? null : _ttmlBeginToMs(begin);
+    if (ms == null) continue;
+    final beginAttr = 'begin="$begin"';
+    final attrPos = body.indexOf(beginAttr);
+    if (attrPos < 0) continue;
+    final gt = body.indexOf('>', attrPos + beginAttr.length);
+    if (gt < 0) continue;
+    final text = _stripTagsDecode(body.substring(gt + 1, close)).trim();
+    if (text.isEmpty) continue;
+    out.writeln('[${_stamp(ms)}]$text');
+  }
+  return out.toString();
+}
+
+String? _attrValue(String tagText, String name) {
+  final needle = '$name="';
+  final start = tagText.indexOf(needle);
+  if (start < 0) return null;
+  final from = start + needle.length;
+  final end = tagText.indexOf('"', from);
+  if (end < 0) return null;
+  return tagText.substring(from, end);
+}
+
+int? _ttmlBeginToMs(String value) {
+  final v = value.trim();
+  if (v.endsWith('ms')) {
+    return double.tryParse(v.substring(0, v.length - 2))?.round();
+  }
+  if (v.endsWith('s')) {
+    final secs = double.tryParse(v.substring(0, v.length - 1));
+    return secs == null ? null : (secs * 1000).round();
+  }
+  if (v.contains(':')) {
+    var seconds = 0.0;
+    var mult = 1.0;
+    for (final part in v.split(':').reversed) {
+      final p = double.tryParse(part.trim());
+      if (p == null) return null;
+      seconds += p * mult;
+      mult *= 60;
+    }
+    return (seconds * 1000).round();
+  }
+  final secs = double.tryParse(v);
+  return secs == null ? null : (secs * 1000).round();
+}
+
+String _stripTagsDecode(String markup) {
+  final text = StringBuffer();
+  var inTag = false;
+  for (final c in markup.runes) {
+    if (c == 0x3C) {
+      inTag = true;
+    } else if (c == 0x3E) {
+      inTag = false;
+    } else if (!inTag) {
+      text.write(String.fromCharCode(c));
+    }
+  }
+  return text
+      .toString()
+      .replaceAll('&amp;', '&')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&apos;', "'")
+      .replaceAll('&#39;', "'")
+      .replaceAll('&nbsp;', ' ');
+}
+
+// ── YouLyPlus (the Lyrics+ community mirrors) ───────────────────────────────
+
+/// The mirrors the native core holds too; tried in turn until one answers.
+const youlyplusMirrors = [
+  'https://lyricsplus.binimum.org',
+  'https://lyricsplus.prjktla.my.id',
+  'https://lyricsplus-seven.vercel.app',
+];
+
+CoreRequest youlyplusLyricsRequest(String mirror, String title, String artist, int durationSec) {
+  final query = StringBuffer()
+    ..write('title=${Uri.encodeQueryComponent(title)}')
+    ..write('&artist=${Uri.encodeQueryComponent(artist)}');
+  if (durationSec > 0) query.write('&duration=$durationSec');
+  return CoreRequest(
+    method: 'GET',
+    url: '$mirror/v2/lyrics/get?$query',
+    headers: const [
+      CoreHeader(
+        name: 'User-Agent',
+        value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      ),
+    ],
+  );
+}
+
+String? youlyplusLyrics(String body) {
+  final root = _decode(body);
+  final rows = root is Map<String, Object?> ? root['lyrics'] : null;
+  if (rows is! List<Object?>) return null;
+  final out = StringBuffer();
+  for (final row in rows) {
+    if (row is! Map<String, Object?>) continue;
+    final time = row['time'];
+    final text = row['text'];
+    if (time is! num || text is! String) continue;
+    final line = text.trim();
+    if (line.isEmpty) continue;
+    out.writeln('[${_stamp(time.toInt())}]${_decodeEntities(line)}');
+  }
+  final lrc = out.toString();
+  return lrc.isEmpty ? null : lrc;
+}
+
+String _decodeEntities(String text) => text
+    .replaceAll('&amp;', '&')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&apos;', "'")
+    .replaceAll('&#39;', "'");
+
+/// The fallback twin of `strip_inline_stamps`: the `<00:13.45>` word stamps
+/// an elrc line carries (and parenthesised timings) go; a literal `<3 stays.
+String _stripInlineStamps(String text) {
+  final out = StringBuffer();
+  var i = 0;
+  while (i < text.length) {
+    final c = text[i];
+    final run = (c == '<' || c == '(') ? _stampRun(text, i) : null;
+    if (run != null) {
+      i += run;
+      continue;
+    }
+    out.write(c);
+    i++;
+  }
+  return out.toString();
+}
+
+int? _stampRun(String text, int i) {
+  final close = text[i] == '<' ? '>' : ')';
+  for (var k = i + 1; k < text.length; k++) {
+    final c = text[k];
+    if (c == close) {
+      final inner = text.substring(i + 1, k);
+      final stamp = inner.isNotEmpty &&
+          RegExp(r'^[0-9:.,]+$').hasMatch(inner);
+      return stamp ? k + 1 - i : null;
+    }
+    if (c == '<' || c == '(' || c == '>' || c == ')') return null;
+  }
+  return null;
+}
+
+// ── SimpMusic ───────────────────────────────────────────────────────────────
+
+CoreRequest simpmusicSearchRequest(String query) => CoreRequest(
+      method: 'GET',
+      url: 'https://api-lyrics.simpmusic.org/v1/search'
+          '?q=${Uri.encodeQueryComponent(query)}&limit=5',
+      headers: const [CoreHeader(name: 'Accept', value: 'application/json')],
+    );
+
+List<SimpMusicHit> simpmusicHits(String body) {
+  final root = _decode(body);
+  final rows = root is Map<String, Object?> ? root['data'] : null;
+  if (rows is! List<Object?>) return const [];
+  final out = <SimpMusicHit>[];
+  for (final row in rows) {
+    if (row is! Map<String, Object?>) continue;
+    final videoId = row['videoId'];
+    if (videoId is! String) continue;
+    out.add(SimpMusicHit(
+      videoId: videoId,
+      title: row['songTitle'] is String ? row['songTitle'] as String : '',
+      artist: row['artistName'] is String ? row['artistName'] as String : '',
+    ));
+  }
+  return out;
+}
+
+CoreRequest simpmusicLyricsRequest(String videoId) => CoreRequest(
+      method: 'GET',
+      url: 'https://api-lyrics.simpmusic.org/v1/${Uri.encodeComponent(videoId)}',
+      headers: const [CoreHeader(name: 'Accept', value: 'application/json')],
+    );
+
+String? simpmusicLyrics(String body) {
+  final root = _decode(body);
+  final row = _at(root, ['data', 0]);
+  if (row is! Map<String, Object?>) return null;
+  final synced = row['syncedLyrics'];
+  if (synced is String && synced.trim().isNotEmpty) return synced;
+  final plain = row['plainLyric'] ?? row['plainLyrics'];
+  if (plain is String && plain.trim().isNotEmpty) return plain.trim();
+  return null;
+}
+
+// ── Paxsenix (the Apple Music lyrics relay) ─────────────────────────────────
+
+CoreRequest paxsenixLyricsRequest(String title, String artist) => CoreRequest(
+      method: 'GET',
+      url: 'https://lyrics.paxsenix.org/apple-music/lyrics'
+          '?title=${Uri.encodeQueryComponent(title)}'
+          '&artist=${Uri.encodeQueryComponent(artist)}',
+      headers: const [
+        CoreHeader(
+          name: 'User-Agent',
+          value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        ),
+        CoreHeader(name: 'Accept', value: 'application/json'),
+      ],
+    );
+
+String? paxsenixLyrics(String body) {
+  final root = _decode(body);
+  if (root is! Map<String, Object?>) return null;
+  final lrc = root['lrc'];
+  if (lrc is String && lrc.trim().isNotEmpty) return _stripInlineStamps(lrc);
+  final rows = root['content'];
+  if (rows is List<Object?>) {
+    final out = StringBuffer();
+    for (final row in rows) {
+      if (row is! Map<String, Object?>) continue;
+      final time = row['timestamp'];
+      final words = row['text'];
+      if (time is! num || words is! List<Object?>) continue;
+      final line = words
+          .map((w) => w is String
+              ? w
+              : w is Map<String, Object?> && w['text'] is String
+                  ? w['text'] as String
+                  : '')
+          .join(' ')
+          .trim();
+      if (line.isEmpty) continue;
+      out.writeln('[${_stamp(time.toInt())}]${_decodeEntities(line)}');
+    }
+    final built = out.toString();
+    if (built.trim().isNotEmpty) return built;
+  }
+  final plain = root['plain'];
+  if (plain is String && plain.trim().isNotEmpty) return plain.trim();
+  return null;
+}
+
 // ── AutoEq ──────────────────────────────────────────────────────────────────
 
 const _isoBands = [

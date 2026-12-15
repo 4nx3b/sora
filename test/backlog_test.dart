@@ -8,6 +8,7 @@ import 'dart:io' as io;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sora/net/fallback_sources.dart' as fallback;
+import 'package:sora/net/lyrics_multi.dart' as lyric_sources;
 import 'package:sora/state/profiles.dart';
 import 'package:sora/state/stores.dart';
 import 'package:sora/state/settings_state.dart';
@@ -183,8 +184,146 @@ void main() {
       expect(controller.crossfadeSeconds, 2.5);
       expect(controller.font, 'Geist');
       expect(controller.incognito, isTrue);
-      expect(controller.lyricsSourceOrder, ['kugou', 'lrclib']);
+      // A saved order predating the round-seven sources gets them appended,
+      // so an old settings file never hides the new sources.
+      expect(controller.lyricsSourceOrder, [
+        'kugou',
+        'lrclib',
+        ...SettingsController.knownLyricSourceIds
+            .where((id) => id != 'kugou' && id != 'lrclib'),
+      ]);
       dir.deleteSync(recursive: true);
+    });
+  });
+
+  group('fallback sources: BetterLyrics', () {
+    test('the request carries title, artist and seconds', () {
+      final request = fallback.betterlyricsLyricsRequest('night ferry', 'hana', 181);
+      expect(request.url, startsWith('https://lyrics-api.boidu.dev/getLyrics?'));
+      expect(request.url, contains('s=night+ferry'));
+      expect(request.url, contains('a=hana'));
+      expect(request.url, contains('d=181'));
+      final bare = fallback.betterlyricsLyricsRequest('t', 'a', 0);
+      expect(bare.url, isNot(contains('d=')));
+    });
+
+    test('TTML becomes line-level LRC with entities resolved', () {
+      const ttml = '<tt><body><div>'
+          '<p begin="00:13.45" end="00:16.00">First <span>light</span></p>'
+          '<p begin="13450ms" end="16000ms">Harbour &amp; gulls</p>'
+          '<p begin="1:02.00">Second verse</p>'
+          '</div></body></tt>';
+      final lrc = fallback.ttmlToLrc(ttml);
+      expect(lrc, contains('[00:13.45]First light'));
+      expect(lrc, contains('[00:13.45]Harbour & gulls'));
+      expect(lrc, contains('[01:02.00]Second verse'));
+      expect(lrc, isNot(contains('<span>')));
+    });
+
+    test('the json body unwraps the ttml field', () {
+      const body =
+          '{"ttml":"<p begin=\"00:13.45\" end=\"1\">First light</p>"}';
+      expect(fallback.betterlyricsLyrics(body), contains('[00:13.45]First light'));
+      expect(fallback.betterlyricsLyrics('{"ttml":""}'), isNull);
+    });
+  });
+
+  group('fallback sources: YouLyPlus', () {
+    test('every mirror is asked in its own turn', () {
+      expect(fallback.youlyplusMirrors, isNotEmpty);
+      final mirror = fallback.youlyplusMirrors.first;
+      final request = fallback.youlyplusLyricsRequest(mirror, 'night ferry', 'hana', 181);
+      expect(request.url, startsWith('$mirror/v2/lyrics/get?'));
+      expect(request.url, contains('title=night+ferry'));
+      expect(request.url, contains('duration=181'));
+      final bare = fallback.youlyplusLyricsRequest(mirror, 't', 'a', 0);
+      expect(bare.url, isNot(contains('duration=')));
+    });
+
+    test('rows become LRC lines off their own time', () {
+      const body = '{"type":"Word","lyrics":['
+          '{"time":13450,"text":"First light",'
+          '"syllabus":[{"time":13450,"text":"First","duration":300}]},'
+          '{"time":21020,"text":"Harbour wall"}]}';
+      final lrc = fallback.youlyplusLyrics(body);
+      expect(lrc, contains('[00:13.45]First light'));
+      expect(lrc, contains('[00:21.02]Harbour wall'));
+      expect(fallback.youlyplusLyrics('{}'), isNull);
+    });
+  });
+
+  group('fallback sources: SimpMusic', () {
+    test('search hits carry the video ids', () {
+      const body = '{"type":"success","data":['
+          '{"videoId":"Y9Sm1","songTitle":"Night Ferry","artistName":"Hana"},'
+          '{"videoId":"Y9Sm2","songTitle":"Live","artistName":"Hana"}]}';
+      final hits = fallback.simpmusicHits(body);
+      expect(hits, hasLength(2));
+      expect(hits.first.videoId, 'Y9Sm1');
+      expect(fallback.simpmusicLyricsRequest('Y9Sm1').url,
+          'https://api-lyrics.simpmusic.org/v1/Y9Sm1');
+    });
+
+    test('the synced body wins, the plain one is the fallback', () {
+      const synced = '{"data":[{"videoId":"v","syncedLyrics":'
+          '"[00:13.45]First light\\n","plainLyric":"First light"}]}';
+      expect(fallback.simpmusicLyrics(synced), '[00:13.45]First light\n');
+      const plain =
+          '{"data":[{"videoId":"v","plainLyric":"First light"}]}';
+      expect(fallback.simpmusicLyrics(plain), 'First light');
+      expect(fallback.simpmusicLyrics('{"data":[]}'), isNull);
+    });
+  });
+
+  group('fallback sources: Paxsenix', () {
+    test('the request carries title and artist', () {
+      final request = fallback.paxsenixLyricsRequest('night ferry', 'hana');
+      expect(request.url,
+          startsWith('https://lyrics.paxsenix.org/apple-music/lyrics?'));
+      expect(request.url, contains('title=night+ferry'));
+    });
+
+    test('a ready lrc wins and loses its inline word stamps', () {
+      const body =
+          '{"lrc":"[00:13.45]<00:13.45>First <00:14.00>light"}';
+      expect(fallback.paxsenixLyrics(body), '[00:13.45]First light');
+    });
+
+    test('content rows build LRC from their word lists', () {
+      const body = '{"content":['
+          '{"timestamp":13450,"text":["First",'
+          '{"timestamp":13500,"text":"light"}]},'
+          '{"timestamp":21020,"text":["Harbour","wall"]}]}';
+      final lrc = fallback.paxsenixLyrics(body);
+      expect(lrc, contains('[00:13.45]First light'));
+      expect(lrc, contains('[00:21.02]Harbour wall'));
+    });
+
+    test('the plain field is the last resort', () {
+      expect(fallback.paxsenixLyrics('{"plain":"First light"}'), 'First light');
+      expect(fallback.paxsenixLyrics('{}'), isNull);
+    });
+  });
+
+  group('the lyrics source order', () {
+    test('ids map onto the enum order, unknown ids skipped', () {
+      final order = lyric_sources.lyricOrderFromIds(
+          ['kugou', 'paxsenix', 'nope', 'simpmusic']);
+      expect(order, [
+        lyric_sources.LyricSourceId.kugou,
+        lyric_sources.LyricSourceId.paxsenix,
+        lyric_sources.LyricSourceId.simpmusic,
+      ]);
+    });
+
+    test('every id in the settings has its enum entry', () {
+      for (final id in SettingsController.knownLyricSourceIds) {
+        expect(
+          lyric_sources.lyricOrderFromIds([id]),
+          hasLength(1),
+          reason: 'the id "$id" has no enum entry',
+        );
+      }
     });
   });
 }

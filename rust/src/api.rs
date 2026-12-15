@@ -11,7 +11,10 @@
 
 use crate::cache::ByteCache;
 use crate::lyrics::{Lyrics, parse_lrc};
-use crate::lyrics_sources::{Genius, KuGou, Musixmatch};
+use crate::lyrics_sources::{
+    BetterLyrics, Genius, KuGou, Musixmatch, Paxsenix, SimpMusic, SimpMusicHit,
+    YouLyPlus,
+};
 use crate::models::{PlayerSnapshot, RepeatMode, Track, format_duration};
 use crate::providers::{
     InnerTube, JioSaavn, ProviderKind, ProviderRegistry, ProviderRequest, SoundCloud,
@@ -39,6 +42,10 @@ pub struct Engine {
     kugou: KuGou,
     musixmatch: Musixmatch,
     genius: Genius,
+    betterlyrics: BetterLyrics,
+    youlyplus: YouLyPlus,
+    simpmusic: SimpMusic,
+    paxsenix: Paxsenix,
     lyrics: Option<Lyrics>,
     quality: Quality,
     position_ms: u64,
@@ -63,6 +70,10 @@ impl Engine {
             kugou: KuGou::default(),
             musixmatch: Musixmatch::default(),
             genius: Genius::default(),
+            betterlyrics: BetterLyrics::default(),
+            youlyplus: YouLyPlus::default(),
+            simpmusic: SimpMusic::default(),
+            paxsenix: Paxsenix::default(),
             lyrics: None,
             quality: Quality::Normal,
             position_ms: 0,
@@ -762,6 +773,77 @@ pub fn genius_page_request(url: String) -> HttpRequest {
 pub fn genius_extract_lyrics(html: String) -> Option<String> {
     engine().lock().genius.extract_lyrics(&html)
 }
+
+// BetterLyrics, YouLyPlus, SimpMusic, Paxsenix — the four token-less sources
+// round six left planned. Each is one request builder plus one parser; Dart
+// moves the bytes and walks the priority list.
+
+pub fn betterlyrics_lyrics_request(
+    title: String,
+    artist: String,
+    duration_sec: u64,
+) -> HttpRequest {
+    engine()
+        .lock()
+        .betterlyrics
+        .lyrics_request(&title, &artist, duration_sec)
+        .into()
+}
+
+pub fn betterlyrics_lyrics(body: String) -> Option<String> {
+    engine().lock().betterlyrics.parse_lyrics(&body)
+}
+
+pub fn youlyplus_mirrors() -> Vec<String> {
+    engine().lock().youlyplus.mirrors.clone()
+}
+
+pub fn youlyplus_lyrics_request(
+    mirror: String,
+    title: String,
+    artist: String,
+    duration_sec: u64,
+) -> Option<HttpRequest> {
+    let e = engine().lock();
+    // Only the configured mirrors: the list is the app's own, not an
+    // arbitrary-URL pipe.
+    let mirror = e
+        .youlyplus
+        .mirrors
+        .iter()
+        .find(|m| *m == &mirror)?
+        .clone();
+    Some(e.youlyplus.lyrics_request(&mirror, &title, &artist, duration_sec).into())
+}
+
+pub fn youlyplus_lyrics(body: String) -> Option<String> {
+    engine().lock().youlyplus.parse_lyrics(&body)
+}
+
+pub fn simpmusic_search_request(query: String) -> HttpRequest {
+    engine().lock().simpmusic.search_request(&query).into()
+}
+
+pub fn simpmusic_hits(body: String) -> Vec<SimpMusicHit> {
+    engine().lock().simpmusic.parse_search(&body)
+}
+
+pub fn simpmusic_lyrics_request(video_id: String) -> HttpRequest {
+    engine().lock().simpmusic.lyrics_request(&video_id).into()
+}
+
+pub fn simpmusic_lyrics(body: String) -> Option<String> {
+    engine().lock().simpmusic.parse_lyrics(&body)
+}
+
+pub fn paxsenix_lyrics_request(title: String, artist: String) -> HttpRequest {
+    engine().lock().paxsenix.lyrics_request(&title, &artist).into()
+}
+
+pub fn paxsenix_lyrics(body: String) -> Option<String> {
+    engine().lock().paxsenix.parse_lyrics(&body)
+}
+
 
 // ── preload planner ──
 

@@ -152,12 +152,20 @@ class LyricsSourcesScreen extends StatelessWidget {
     'kugou': 'KuGou',
     'musixmatch': 'Musixmatch',
     'genius': 'Genius',
+    'betterlyrics': 'BetterLyrics',
+    'youlyplus': 'YouLyPlus',
+    'simpmusic': 'SimpMusic',
+    'paxsenix': 'Paxsenix',
   };
   static const _descriptions = {
     'lrclib': 'Open, key-less, synced lyrics.',
     'kugou': 'The public krc.kugou.com; needs the track duration.',
     'musixmatch': 'Your own user token; richsync when it answers.',
     'genius': 'Your own access token; plain text.',
+    'betterlyrics': 'The extension\'s own API; TTML flattened to synced LRC.',
+    'youlyplus': 'The Lyrics+ community mirrors; word-synced, read as lines.',
+    'simpmusic': 'SimpMusic\'s community lyrics API.',
+    'paxsenix': 'A public Apple Music lyrics relay; no token.',
   };
 
   @override
@@ -173,7 +181,8 @@ class LyricsSourcesScreen extends StatelessWidget {
           children: [
             Text(
               'Every source is asked in this order until one answers. '
-              'LRCLIB and KuGou need nothing; the other two take your own '
+              'Six need nothing at all — LRCLIB, KuGou, BetterLyrics, '
+              'YouLyPlus, SimpMusic and Paxsenix; the other two take your own '
               'token below.',
               style: theme.type.md.copyWith(color: theme.colors.text2),
             ),

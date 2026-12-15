@@ -1,9 +1,11 @@
 /// Lyrics from more than LRCLIB (FEATURES.md, Lyrics).
 ///
 /// The priority list is the user's (Settings > Lyrics): each source answers
-/// in turn until one returns lyrics — LRCLIB and KuGou synced, Musixmatch
-/// synced-then-plain, Genius plain. The plain results still fit the lyrics
-/// pane: the LRC parser reads unsynced text as one line each.
+/// in turn until one returns lyrics — LRCLIB, KuGou, YouLyPlus, SimpMusic and
+/// Paxsenix synced without any account, BetterLyrics serves TTML flattened to
+/// synced LRC, Musixmatch synced-then-plain, Genius plain. The plain results
+/// still fit the lyrics pane: the LRC parser reads unsynced text as one line
+/// each.
 library;
 
 import 'dart:convert';
@@ -15,7 +17,16 @@ import '../bridge/sora_core.dart';
 import 'lyrics_client.dart';
 
 /// The sources, in the order the settings hold their ids.
-enum LyricSourceId { lrclib, kugou, musixmatch, genius }
+enum LyricSourceId {
+  lrclib,
+  kugou,
+  musixmatch,
+  genius,
+  betterlyrics,
+  youlyplus,
+  simpmusic,
+  paxsenix
+}
 
 extension LyricSourceLabel on LyricSourceId {
   String get label => switch (this) {
@@ -23,6 +34,10 @@ extension LyricSourceLabel on LyricSourceId {
         LyricSourceId.kugou => 'KuGou',
         LyricSourceId.musixmatch => 'Musixmatch',
         LyricSourceId.genius => 'Genius',
+        LyricSourceId.betterlyrics => 'BetterLyrics',
+        LyricSourceId.youlyplus => 'YouLyPlus',
+        LyricSourceId.simpmusic => 'SimpMusic',
+        LyricSourceId.paxsenix => 'Paxsenix',
       };
 
   String get id => switch (this) {
@@ -30,13 +45,16 @@ extension LyricSourceLabel on LyricSourceId {
         LyricSourceId.kugou => 'kugou',
         LyricSourceId.musixmatch => 'musixmatch',
         LyricSourceId.genius => 'genius',
+        LyricSourceId.betterlyrics => 'betterlyrics',
+        LyricSourceId.youlyplus => 'youlyplus',
+        LyricSourceId.simpmusic => 'simpmusic',
+        LyricSourceId.paxsenix => 'paxsenix',
       };
 
   String get needsToken => switch (this) {
-        LyricSourceId.lrclib => '',
-        LyricSourceId.kugou => '',
         LyricSourceId.musixmatch => 'Musixmatch user token',
         LyricSourceId.genius => 'Genius access token',
+        _ => '',
       };
 }
 
@@ -51,7 +69,9 @@ class LyricsResult {
 }
 
 /// The multi-source lookup. One HTTP client, the core for parsing, the
-/// LRCLIB client already in the app.
+/// LRCLIB client already in the app. [orderProvider] reads the settings'
+/// current priority when set, so a reorder takes effect on the next lookup
+/// without rebuilding the object; [order] is the static fallback.
 class MultiSourceLyrics {
   MultiSourceLyrics({
     required SoraCore core,
@@ -62,24 +82,35 @@ class MultiSourceLyrics {
       LyricSourceId.kugou,
       LyricSourceId.musixmatch,
       LyricSourceId.genius,
+      LyricSourceId.betterlyrics,
+      LyricSourceId.youlyplus,
+      LyricSourceId.simpmusic,
+      LyricSourceId.paxsenix,
     ],
+    List<LyricSourceId> Function()? orderProvider,
   })  : _core = core,
         _lrclib = lrclib ?? LyricsClient(),
-        _client = client ?? http.Client();
+        _client = client ?? http.Client(),
+        _orderProvider = orderProvider;
 
   final SoraCore _core;
   final LyricsClient _lrclib;
   final http.Client _client;
   final List<LyricSourceId> order;
+  final List<LyricSourceId> Function()? _orderProvider;
 
   /// LRC (or plain) lyrics for the track, trying each source in [order].
   Future<LyricsResult?> lookup(Track track) async {
-    for (final source in order) {
+    for (final source in _orderProvider?.call() ?? order) {
       final result = switch (source) {
         LyricSourceId.lrclib => await _fromLrclib(track),
         LyricSourceId.kugou => await _fromKugou(track),
         LyricSourceId.musixmatch => await _fromMusixmatch(track),
         LyricSourceId.genius => await _fromGenius(track),
+        LyricSourceId.betterlyrics => await _fromBetterlyrics(track),
+        LyricSourceId.youlyplus => await _fromYoulyplus(track),
+        LyricSourceId.simpmusic => await _fromSimpmusic(track),
+        LyricSourceId.paxsenix => await _fromPaxsenix(track),
       };
       if (result != null) return result;
     }
@@ -152,6 +183,68 @@ class MultiSourceLyrics {
     return LyricsResult(source: LyricSourceId.genius, lrc: text, synced: false);
   }
 
+  Future<LyricsResult?> _fromBetterlyrics(Track track) async {
+    // A miss answers 401, which _send reads as "no lyrics", like every miss.
+    final request = await _core.betterlyricsLyricsRequest(
+      track.title,
+      track.artist,
+      track.durationMs ~/ 1000,
+    );
+    final body = await _send(request);
+    if (body == null) return null;
+    final lrc = await _core.betterlyricsLyrics(body);
+    if (lrc == null || lrc.trim().isEmpty) return null;
+    return LyricsResult(source: LyricSourceId.betterlyrics, lrc: lrc, synced: true);
+  }
+
+  Future<LyricsResult?> _fromYoulyplus(Track track) async {
+    // Community mirrors: every one is tried until it answers.
+    final mirrors = await _core.youlyplusMirrors();
+    final durationSec = track.durationMs ~/ 1000;
+    for (final mirror in mirrors) {
+      final request = await _core.youlyplusLyricsRequest(
+        mirror,
+        track.title,
+        track.artist,
+        durationSec,
+      );
+      final body = await _send(request);
+      if (body == null) continue;
+      final lrc = await _core.youlyplusLyrics(body);
+      if (lrc != null && lrc.trim().isNotEmpty) {
+        return LyricsResult(source: LyricSourceId.youlyplus, lrc: lrc, synced: true);
+      }
+    }
+    return null;
+  }
+
+  Future<LyricsResult?> _fromSimpmusic(Track track) async {
+    // Search finds the song's video id, then the per-video row carries the
+    // lyric bodies.
+    final search = await _core.simpmusicSearchRequest('${track.title} ${track.artist}');
+    final body = await _send(search);
+    if (body == null) return null;
+    final hits = await _core.simpmusicHits(body);
+    if (hits.isEmpty) return null;
+    final request = await _core.simpmusicLyricsRequest(hits.first.videoId);
+    final lyricsBody = await _send(request);
+    if (lyricsBody == null) return null;
+    final lrc = await _core.simpmusicLyrics(lyricsBody);
+    if (lrc == null || lrc.trim().isEmpty) return null;
+    final synced = lrc.startsWith('[');
+    return LyricsResult(source: LyricSourceId.simpmusic, lrc: lrc, synced: synced);
+  }
+
+  Future<LyricsResult?> _fromPaxsenix(Track track) async {
+    final request = await _core.paxsenixLyricsRequest(track.title, track.artist);
+    final body = await _send(request);
+    if (body == null) return null;
+    final lrc = await _core.paxsenixLyrics(body);
+    if (lrc == null || lrc.trim().isEmpty) return null;
+    final synced = lrc.startsWith('[');
+    return LyricsResult(source: LyricSourceId.paxsenix, lrc: lrc, synced: synced);
+  }
+
   Future<String?> _send(CoreRequest? request) async {
     if (request == null) return null;
     try {
@@ -189,4 +282,16 @@ class MultiSourceLyrics {
     _client.close();
     _lrclib.close();
   }
+}
+
+/// The settings' source ids to the enum order; unknown ids are skipped —
+/// the settings screen only writes known ones, this is belt and braces.
+List<LyricSourceId> lyricOrderFromIds(List<String> ids) {
+  final out = <LyricSourceId>[];
+  for (final id in ids) {
+    for (final source in LyricSourceId.values) {
+      if (source.id == id) out.add(source);
+    }
+  }
+  return out;
 }
