@@ -24,7 +24,8 @@ void main() {
     expect(headers['Authorization'], 'SAPISIDHASH 123_abc');
     // ANDROID_MUSIC carries the Android context fields the app itself sends.
     final body = jsonDecode(request.body!) as Map<String, Object?>;
-    final client = body['context']! as Map<String, Object?>;
+    final context = body['context']! as Map<String, Object?>;
+    final client = context['client']! as Map<String, Object?>;
     expect(client['clientName'], 'ANDROID_MUSIC');
     expect(client['androidSdkVersion'], 35);
   });

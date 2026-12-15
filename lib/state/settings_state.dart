@@ -130,7 +130,12 @@ class SettingsController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _save() => _store.write({
+  /// The last write's future, so tests (and anyone else who cares) can await
+  /// the file instead of racing it.
+  Future<void> get persisted => _pending ?? Future<void>.value();
+  Future<void>? _pending;
+
+  Future<void> _save() => _pending = _store.write({
         'style': _style.name,
         'dark': _dark,
         'frostedGlass': _frostedGlass,

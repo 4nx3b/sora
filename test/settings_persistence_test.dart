@@ -52,6 +52,7 @@ void main() {
     c.setShowFormatBadge(true);
     c.setProviderEnabled('jiosaavn', true);
     c.setProviderEnabled('innertube', false);
+    await c.persisted;
 
     // A restart: a new controller over the same file.
     final back = controller();
