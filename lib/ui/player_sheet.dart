@@ -18,20 +18,28 @@ import '../design/frost.dart';
 import '../design/motion.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
+import '../net/provider_client.dart';
 import '../state/player_state.dart';
+import '../state/settings_state.dart';
 import 'icons.dart';
 import 'key_art.dart';
 import 'lyrics_view.dart';
 import 'seek_bar.dart';
+import 'video_background.dart';
 
 class PlayerSheet extends StatefulWidget {
   const PlayerSheet({
     super.key,
     required this.controller,
+    this.settings,
     this.collapsedBottom = 0,
   });
 
   final PlayerController controller;
+
+  /// The settings, for the canvas video background's switch; without them
+  /// (tests) the canvas never resolves and the drawn art stays.
+  final SettingsController? settings;
 
   /// Space below the collapsed pill, so it sits above the tab bar instead of
   /// covering it and taking its taps. The expanded sheet ignores it.
@@ -51,8 +59,35 @@ class _PlayerSheetState extends State<PlayerSheet>
 
   bool _showLyrics = false;
 
+  /// The canvas video background (FEATURES.md, "Canvas / artist video"):
+  /// the current track's own video, resolved once per track when the switch
+  /// is on, rendered in the art's place. Null keeps the drawn art.
+  String? _canvasUrl;
+  String? _canvasTrackId;
+  ProviderClient? _canvasClient;
+
+  void _maybeResolveCanvas(Track track) {
+    if (widget.settings?.canvas != true) {
+      _canvasUrl = null;
+      return;
+    }
+    if (_canvasTrackId == track.id) return;
+    _canvasTrackId = track.id;
+    _canvasUrl = null;
+    _resolveCanvas(track);
+  }
+
+  Future<void> _resolveCanvas(Track track) async {
+    final client = _canvasClient ??= ProviderClient();
+    final url = await client.videoUrl(track);
+    if (!mounted || _canvasTrackId != track.id) return;
+    if (url == null) return;
+    setState(() => _canvasUrl = url);
+  }
+
   @override
   void dispose() {
+    _canvasClient?.close();
     _expand.dispose();
     super.dispose();
   }
@@ -83,6 +118,9 @@ class _PlayerSheetState extends State<PlayerSheet>
         final snapshot = widget.controller.snapshot;
         if (snapshot.current == null) return const SizedBox.shrink();
         final t = Motion.ease.transform(_expand.value);
+        // One resolve per track while the canvas switch is on; the call is
+        // async and its result lands through setState, never during build.
+        _maybeResolveCanvas(snapshot.current!);
 
         return Stack(
           fit: StackFit.expand,
@@ -124,10 +162,11 @@ class _PlayerSheetState extends State<PlayerSheet>
                         controller: widget.controller,
                         t: (t - 0.5) * 2,
                         showLyrics: _showLyrics,
+                        canvasUrl: _canvasUrl,
                         onToggleLyrics: () {
                           setState(() => _showLyrics = !_showLyrics);
                           // Opening the pane with nothing to show: look the
-                          // current track up on LRCLIB once.
+                          // current track up through the lyric sources once.
                           if (_showLyrics &&
                               widget.controller.lyrics.isEmpty &&
                               widget.controller.current != null) {
@@ -256,6 +295,7 @@ class _FullPlayer extends StatelessWidget {
     required this.controller,
     required this.t,
     required this.showLyrics,
+    required this.canvasUrl,
     required this.onToggleLyrics,
     required this.onClose,
   });
@@ -264,6 +304,10 @@ class _FullPlayer extends StatelessWidget {
   final PlayerController controller;
   final double t;
   final bool showLyrics;
+
+  /// The canvas video background's URL, when the switch is on and the
+  /// track's own video resolved; null keeps the drawn art.
+  final String? canvasUrl;
   final VoidCallback onToggleLyrics;
   final VoidCallback onClose;
 
@@ -325,7 +369,11 @@ class _FullPlayer extends StatelessWidget {
                             positionMs: snapshot.positionMs,
                             onSeek: controller.seekTo,
                           )
-                        : _Artwork(track: track, playing: snapshot.playing),
+                        : _Artwork(
+                            track: track,
+                            playing: snapshot.playing,
+                            canvasUrl: canvasUrl,
+                          ),
                   ),
                 ),
                 const SizedBox(height: Space.x5),
@@ -362,12 +410,20 @@ class _FullPlayer extends StatelessWidget {
   }
 }
 
-/// Artwork with the waveform behind it — the one continuous animation.
+/// Artwork with the waveform behind it — the one continuous animation. With
+/// the canvas on and the track's own video resolved, the video takes the
+/// art's place: a real stream, muted and looped, not an animation drawn to
+/// look like one.
 class _Artwork extends StatelessWidget {
-  const _Artwork({required this.track, required this.playing});
+  const _Artwork({
+    required this.track,
+    required this.playing,
+    this.canvasUrl,
+  });
 
   final Track track;
   final bool playing;
+  final String? canvasUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -383,12 +439,17 @@ class _Artwork extends StatelessWidget {
         Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 320),
-            child: KeyArt(
-              seed: artSeed(track.id),
-              title: track.title,
-              aspectRatio: 1,
-              borderRadius: Radii.lgAll,
-            ),
+            child: canvasUrl != null
+                ? AspectRatio(
+                    aspectRatio: 1,
+                    child: VideoCanvas(url: canvasUrl!),
+                  )
+                : KeyArt(
+                    seed: artSeed(track.id),
+                    title: track.title,
+                    aspectRatio: 1,
+                    borderRadius: Radii.lgAll,
+                  ),
           ),
         ),
       ],

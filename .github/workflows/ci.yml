@@ -103,17 +103,29 @@ jobs:
       - name: Generate Android shell
         # android/ is generated rather than committed; keeps the repo to source.
         run: flutter create . --platforms=android --project-name sora --org com.sora --no-overwrite
-      - name: Add the INTERNET permission to the generated manifest
+      - name: Add the permissions and services the app needs to the generated manifest
         # flutter create's template carries INTERNET only in the debug and
         # profile manifests; the release one has it not, and a release APK
         # without it cannot open one socket — no streaming, no sign-in, no
-        # repositories. Written in here because the shell itself is generated.
+        # repositories. audio_service (the media notification and lock-screen
+        # controls) needs the foreground-service permissions, the service
+        # itself and the media-button receiver. Written in here because the
+        # shell itself is generated.
         run: |
           MANIFEST=android/app/src/main/AndroidManifest.xml
           if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
             sed -i 's|</manifest>|    <uses-permission android:name="android.permission.INTERNET"/>\n</manifest>|' "$MANIFEST"
           fi
-          grep -n 'INTERNET' "$MANIFEST"
+          if ! grep -q 'com.ryanheise.audioservice.AudioService' "$MANIFEST"; then
+            sed -i 's|</application>|    <service android:name="com.ryanheise.audioservice.AudioService" android:foregroundServiceType="mediaPlayback" android:exported="true" tools:ignore="Instantiatable"><intent-filter><action android:name="android.media.browse.MediaBrowserService" /></intent-filter></service>\n    <receiver android:name="com.ryanheise.audioservice.MediaButtonReceiver" android:exported="true"><intent-filter><action android:name="android.intent.action.MEDIA_BUTTON" /></intent-filter></receiver>\n</application>|' "$MANIFEST"
+          fi
+          if ! grep -q 'android.permission.FOREGROUND_SERVICE' "$MANIFEST"; then
+            sed -i 's|</manifest>|    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>\n    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n</manifest>|' "$MANIFEST"
+          fi
+          if ! grep -q 'xmlns:tools' "$MANIFEST"; then
+            sed -i 's|<manifest |<manifest xmlns:tools="http://schemas.android.com/tools" |' "$MANIFEST"
+          fi
+          grep -n 'INTERNET\|AudioService\|FOREGROUND' "$MANIFEST"
       - name: Disable the release-blocking lint on plugin modules
         # lintVitalAnalyzeRelease on webview_flutter_android crashes lint
         # itself ("a bug in lint or one of the libraries it depends on") when

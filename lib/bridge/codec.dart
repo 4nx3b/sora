@@ -156,3 +156,76 @@ Tuning tuningFromJson(Object? v) {
     pitchSemitones: _double(m['pitch_semitones']),
   );
 }
+
+List<PreloadStep> preloadStepsFromJson(Object? v) => _list(v)
+    .map((e) {
+      final m = _map(e);
+      return PreloadStep(
+        queueOffset: _int(m['queue_offset']),
+        atMs: _int(m['at_ms']),
+      );
+    })
+    .toList(growable: false);
+
+List<EqBand> eqBandsFromJson(Object? v) => _list(v)
+    .map((e) {
+      final m = _map(e);
+      return EqBand(
+        frequencyHz: _double(m['frequency_hz']),
+        gainDb: _double(m['gain_db']),
+      );
+    })
+    .toList(growable: false);
+
+AnalysisReport analysisFromJson(Object? v) {
+  final m = _map(v);
+  return AnalysisReport(
+    integratedLufs: _double(m['integrated_lufs']),
+    truePeakDbtp: _double(m['true_peak_dbtp']),
+    spectrum:
+        _list(m['spectrum']).map((e) => (e as num).toDouble()).toList(growable: false),
+    channels: _int(m['channels']),
+    sampleRate: _int(m['sample_rate']),
+    durationMs: _int(m['duration_ms']),
+  );
+}
+
+List<KuGouCandidate> kugouCandidatesFromJson(Object? v) => _list(v)
+    .map((e) {
+      final m = _map(e);
+      return KuGouCandidate(
+        id: m['id'] as String,
+        accessKey: m['access_key'] as String,
+        durationMs: _int(m['duration_ms']),
+      );
+    })
+    .toList(growable: false);
+
+List<GeniusHit> geniusHitsFromJson(Object? v) => _list(v)
+    .map((e) {
+      final m = _map(e);
+      return GeniusHit(
+        id: _int(m['id']),
+        title: m['title'] as String,
+        artist: m['artist'] as String,
+        url: m['url'] as String,
+      );
+    })
+    .toList(growable: false);
+
+List<SimpMusicHit> simpmusicHitsFromJson(Object? v) => _list(v)
+    .map((e) {
+      final m = _map(e);
+      return SimpMusicHit(
+        videoId: m['video_id'] as String,
+        title: m['title'] as String,
+        artist: m['artist'] as String,
+      );
+    })
+    .toList(growable: false);
+
+Map<String, Object?> exportTagsToJson(ExportTags t) => {
+      'title': t.title,
+      'artist': t.artist,
+      'album': t.album,
+    };

@@ -13,6 +13,7 @@ import '../design/ios_glass.dart' show showIosSheet;
 import '../design/motion.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
+import '../net/provider_client.dart';
 import '../state/player_state.dart';
 import '../ui/icons.dart';
 import '../ui/key_art.dart';
@@ -47,13 +48,27 @@ Future<void> showAlbumDetail(
   BuildContext context,
   Album album,
   PlayerController player,
-) {
+) async {
   // The placeholder catalogue has no per-album track list, so the album's own
   // tracks are those that name it.
-  final tracks = [
+  var tracks = [
     catalogue.featured,
     ...catalogue.recentlyPlayed,
   ].where((t) => t.album == album.title).toList();
+
+  // A remote album's own tracks, browsed through its InnerTube page
+  // (FEATURES.md, "Artist songs / albums / similar subpages"); the sheet
+  // waits for it so it opens with the real list, and stays with whatever it
+  // could get when the page cannot be fetched.
+  if (tracks.isEmpty && album.provider == 'innertube' && album.id.isNotEmpty) {
+    final client = ProviderClient();
+    try {
+      tracks = await client.albumTracks(album) ?? const [];
+    } finally {
+      client.close();
+    }
+    if (!context.mounted) return;
+  }
 
   return _show(
     context,

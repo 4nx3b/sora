@@ -23,8 +23,13 @@ import '../ui/icons.dart';
 import '../ui/icons_extra.dart';
 import '../ui/key_art.dart';
 import 'extensions_screen.dart';
+import 'onboarding_screen.dart';
 import 'queue_screen.dart';
 import 'session_screens.dart';
+import 'settings_backlog_screens.dart'
+    show BackupScreen, ImportScreen, IntegrationsScreen, LyricsSourcesScreen,
+    NavLayoutScreen, ToolsScreen;
+import 'settings_text_field.dart';
 import 'ytm_account_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -106,6 +111,41 @@ class SettingsScreen extends StatelessWidget {
                   value: settings.reduceMotion,
                   onChanged: settings.setReduceMotion,
                   semanticLabel: 'Reduce motion',
+                ),
+              ),
+              // The design's own faces, committed with the app (FEATURES.md,
+              // "Fonts / font catalogue"). The iOS style stays on the
+              // system face; the choice overrides the pairing in Paper.
+              const SettingRow(
+                label: 'Font',
+                description: "The bundled faces; system is the design's own "
+                    'pairing.',
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: Space.x3),
+                child: Wrap(
+                  spacing: Space.x2,
+                  runSpacing: Space.x2,
+                  children: [
+                    for (final (font, label) in const [
+                      ('system', 'System'),
+                      ('Geist', 'Sans'),
+                      ('InstrumentSerif', 'Serif'),
+                      ('GeistMono', 'Mono'),
+                    ])
+                      _FontChip(
+                        label: label,
+                        selected: settings.font == font,
+                        onTap: () => settings.setFont(font),
+                      ),
+                  ],
+                ),
+              ),
+              SettingRow(
+                label: 'Navigation bar',
+                description: 'Which tabs the bar carries, in what order.',
+                onTap: () => Navigator.of(context).push(
+                  _route((_) => NavLayoutScreen(settings: settings)),
                 ),
               ),
             ],
@@ -192,6 +232,16 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
               SettingRow(
+                label: 'Video background',
+                description: 'A canvas-style loop of the track\'s own video '
+                    'where the art sits, streamed and muted.',
+                trailing: SoraSwitch(
+                  value: settings.canvas,
+                  onChanged: settings.setCanvas,
+                  semanticLabel: 'Video background',
+                ),
+              ),
+              SettingRow(
                 label: 'Show audio format',
                 description: 'A codec and bitrate badge in the player.',
                 trailing: SoraSwitch(
@@ -221,6 +271,28 @@ class SettingsScreen extends StatelessWidget {
                 description: 'Stop after a while; change tempo or pitch.',
                 onTap: () => Navigator.of(context).push(
                   _route((_) => SleepSpeedScreen(player: player)),
+                ),
+              ),
+              _SliderRow(
+                label: 'Crossfade',
+                description: 'The next track starts under the fading current '
+                    'one. Zero is a hard cut.',
+                value: settings.crossfadeSeconds,
+                min: 0,
+                max: 12,
+                valueLabel: settings.crossfadeSeconds == 0
+                    ? 'Off'
+                    : '${settings.crossfadeSeconds.toStringAsFixed(1)} s',
+                onChanged: settings.setCrossfadeSeconds,
+              ),
+              SettingRow(
+                label: 'Pause on a call',
+                description: 'An interruption (a call, headphones unplugged) '
+                    'pauses playback.',
+                trailing: SoraSwitch(
+                  value: settings.pauseOnCall,
+                  onChanged: settings.setPauseOnCall,
+                  semanticLabel: 'Pause on a call',
                 ),
               ),
             ],
@@ -273,6 +345,40 @@ class SettingsScreen extends StatelessWidget {
                   _route((_) => YtmAccountScreen(player: player)),
                 ),
               ),
+              SettingRow(
+                icon: SoraIconsExtra.heart,
+                label: 'Lyrics sources',
+                description: 'Which services answer, in what order — '
+                    'LRCLIB, KuGou, Musixmatch, Genius.',
+                onTap: () => Navigator.of(context).push(
+                  _route((_) => LyricsSourcesScreen(settings: settings)),
+                ),
+              ),
+              SettingRow(
+                icon: SoraIconsExtra.providers,
+                label: 'Integrations',
+                description: 'Scrobbling to ListenBrainz and Last.fm, and '
+                    'the Telegram bot.',
+                onTap: () => Navigator.of(context).push(
+                  _route((_) =>
+                      IntegrationsScreen(settings: settings)),
+                ),
+              ),
+              SettingRow(
+                icon: SoraIconsExtra.storage,
+                label: 'Backup and import',
+                description: 'The app\'s own files over WebDAV; playlists '
+                    'imported from Spotify.',
+                onTap: () => Navigator.of(context).push(
+                  _route((_) => BackupScreen(settings: settings)),
+                ),
+              ),
+              SettingRow(
+                icon: SoraIconsExtra.providers,
+                label: 'Proxy',
+                description: 'One host:port every request goes through.',
+                trailing: _ProxyField(settings: settings),
+              ),
             ],
           ),
           const SizedBox(height: Space.x6),
@@ -286,6 +392,67 @@ class SettingsScreen extends StatelessWidget {
                 description: 'Downloads are kept; cached streams can be cleared.',
                 onTap: () => Navigator.of(context).push(
                   _route((_) => StorageScreen(settings: settings)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: Space.x6),
+
+          SettingGroup(
+            title: 'Security',
+            note: 'FEATURES.md, "Security / privacy".',
+            children: [
+              SettingRow(
+                label: 'Incognito history',
+                description: 'Do not record what is played. What is already '
+                    'recorded stays.',
+                trailing: SoraSwitch(
+                  value: settings.incognito,
+                  onChanged: settings.setIncognito,
+                  semanticLabel: 'Incognito history',
+                ),
+              ),
+              SettingRow(
+                label: 'Lock on launch',
+                description: 'Ask for the current profile\'s passcode at '
+                    'start, when it has one.',
+                trailing: SoraSwitch(
+                  value: settings.lockOnLaunch,
+                  onChanged: settings.setLockOnLaunch,
+                  semanticLabel: 'Lock on launch',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: Space.x6),
+
+          SettingGroup(
+            title: 'Tools',
+            children: [
+              SettingRow(
+                icon: SoraIconsExtra.info,
+                label: 'Profiles, diagnostics, remote',
+                description: 'The profiles with their passcodes, the debug '
+                    'log, the Audio Lab, the LAN remote and the update '
+                    'check.',
+                onTap: () => Navigator.of(context).push(
+                  _route((_) => ToolsScreen(settings: settings, player: player)),
+                ),
+              ),
+              SettingRow(
+                icon: SoraIconsExtra.info,
+                label: 'Import',
+                description: 'A Spotify playlist, with your own token.',
+                onTap: () => Navigator.of(context).push(
+                  _route((_) => ImportScreen(settings: settings)),
+                ),
+              ),
+              SettingRow(
+                icon: SoraIcons.queue,
+                label: 'Run the setup wizard',
+                description: 'The first-launch walkthrough, again.',
+                onTap: () => Navigator.of(context).push(
+                  _route((_) => OnboardingScreen(settings: settings)),
                 ),
               ),
             ],
@@ -310,6 +477,118 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
+/// One setting as a plain drag-slider row (the crossfade).
+class _SliderRow extends StatelessWidget {
+  const _SliderRow({
+    required this.label,
+    required this.description,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.valueLabel,
+    required this.onChanged,
+  });
+
+  final String label;
+  final String description;
+  final double value;
+  final double min;
+  final double max;
+  final String valueLabel;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = SoraTheme.of(context);
+    final c = theme.colors;
+    final t = max <= min ? 0.0 : ((value - min) / (max - min)).clamp(0.0, 1.0);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Space.x4, Space.x3, Space.x4, Space.x2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(label, style: theme.type.md)),
+              Text(valueLabel, style: theme.type.sm.copyWith(color: c.text3)),
+            ],
+          ),
+          const SizedBox(height: Space.x2),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragUpdate: (details) {
+                  final frac =
+                      (details.localPosition.dx / width).clamp(0.0, 1.0);
+                  onChanged(min + frac * (max - min));
+                },
+                child: SizedBox(
+                  height: 24,
+                  child: Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [
+                      Container(
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: c.border,
+                          borderRadius: Radii.smAll,
+                        ),
+                      ),
+                      FractionallySizedBox(
+                        widthFactor: t,
+                        child: Container(
+                          height: 3,
+                          decoration: BoxDecoration(
+                            color: c.accent,
+                            borderRadius: Radii.smAll,
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: (t * width - 9).clamp(0.0, width - 18),
+                        child: Container(
+                          width: 18,
+                          height: 18,
+                          decoration: BoxDecoration(
+                            color: c.surfaceRaised,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: c.accent, width: 2),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The proxy field, collapsed into a row the width of a trailing widget.
+class _ProxyField extends StatelessWidget {
+  const _ProxyField({required this.settings});
+
+  final SettingsController settings;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 160,
+      child: SettingsTextField(
+        value: settings.proxyUrl,
+        onChanged: settings.setProxyUrl,
+        semanticLabel: 'Proxy',
+      ),
+    );
+  }
+}
+
 /// Pushed settings sections share the app's page transition.
 PageRouteBuilder<void> _route(WidgetBuilder builder) => PageRouteBuilder<void>(
       pageBuilder: (context, animation, secondary) => builder(context),
@@ -329,7 +608,9 @@ PageRouteBuilder<void> _route(WidgetBuilder builder) => PageRouteBuilder<void>(
       reverseTransitionDuration: Motion.d2,
     );
 
-/// Which catalogues are searched. Mirrors the core's ProviderRegistry.
+/// Which catalogues are searched, in what order, with each one's own
+/// configuration (FEATURES.md, "Provider order / switch" and the provider
+/// rows). Mirrors the core's ProviderRegistry.
 class ProvidersScreen extends StatelessWidget {
   const ProvidersScreen({super.key, required this.settings});
 
@@ -338,8 +619,10 @@ class ProvidersScreen extends StatelessWidget {
   static const _labels = {
     'local': ('On this device', 'Files you have downloaded or imported.'),
     'innertube': ('YouTube Music', 'The widest catalogue; needs a connection.'),
-    'jiosaavn': ('JioSaavn', 'South Asian catalogue. Not configured yet.'),
-    'navidrome': ('Navidrome', 'Your own server. Not configured yet.'),
+    'jiosaavn': ('JioSaavn', 'The public api.php catalogue; no account.'),
+    'navidrome': ('Navidrome', 'Your own server, over the Subsonic API.'),
+    'soundcloud': ('SoundCloud', 'With its public client id, from the web '
+        'player.'),
   };
 
   @override
@@ -356,14 +639,15 @@ class ProvidersScreen extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(gutter, 0, gutter, kBottomInset),
           children: [
             Text(
-              'Search asks every enabled source and merges the results, keeping '
-              'the best copy of a track that appears in more than one.',
+              'Search asks every enabled source in the order below and '
+              'merges the results, keeping the best copy of a track that '
+              'appears in more than one — the first source wins a tie.',
               style: theme.type.md.copyWith(color: c.text2),
             ),
             const SizedBox(height: Space.x6),
             SettingGroup(
               title: 'Catalogues',
-              note: 'JioSaavn and Navidrome need credentials before they '
+              note: 'SoundCloud and Navidrome need their fields before they '
                   'return anything.',
               children: [
                 for (final entry in settings.providers.entries)
@@ -379,8 +663,174 @@ class ProvidersScreen extends StatelessWidget {
                   ),
               ],
             ),
+            const SizedBox(height: Space.x6),
+            SettingGroup(
+              title: 'Order',
+              note: 'The merge order; move a source with the buttons.',
+              children: [
+                for (var i = 0; i < settings.providerOrder.length; i++)
+                  SettingRow(
+                    label: '${i + 1}. ${_labels[settings.providerOrder[i]]?.$1 ?? settings.providerOrder[i]}',
+                    description: i == 0
+                        ? 'Asked first; ties in the merge resolve by it.'
+                        : 'Position ${i + 1} in the merge.',
+                    trailing: _OrderButtons(
+                      onUp: i > 0
+                          ? () => _reorder(i, i - 1)
+                          : null,
+                      onDown: i < settings.providerOrder.length - 1
+                          ? () => _reorder(i, i + 1)
+                          : null,
+                      label: _labels[settings.providerOrder[i]]?.$1 ??
+                          settings.providerOrder[i],
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: Space.x6),
+            SettingGroup(
+              title: 'SoundCloud',
+              note: 'The public client id the web player loads; scrape one '
+                  'from any page\'s JavaScript.',
+              children: [
+                _ProviderField(
+                  label: 'Client id',
+                  value: settings.soundcloudClientId,
+                  onChanged: settings.setSoundcloudClientId,
+                ),
+              ],
+            ),
+            const SizedBox(height: Space.x6),
+            SettingGroup(
+              title: 'Navidrome',
+              note: 'The Subsonic API: server, user, password.',
+              children: [
+                _ProviderField(
+                  label: 'Server URL',
+                  value: settings.navidromeUrl,
+                  onChanged: (v) => settings.setNavidrome(
+                    url: v,
+                    user: settings.navidromeUser,
+                    password: settings.navidromePassword,
+                  ),
+                ),
+                _ProviderField(
+                  label: 'Username',
+                  value: settings.navidromeUser,
+                  onChanged: (v) => settings.setNavidrome(
+                    url: settings.navidromeUrl,
+                    user: v,
+                    password: settings.navidromePassword,
+                  ),
+                ),
+                _ProviderField(
+                  label: 'Password',
+                  value: settings.navidromePassword,
+                  obscure: true,
+                  onChanged: (v) => settings.setNavidrome(
+                    url: settings.navidromeUrl,
+                    user: settings.navidromeUser,
+                    password: v,
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
+      ),
+    );
+  }
+
+  void _reorder(int from, int to) {
+    final list = [...settings.providerOrder];
+    final moved = list.removeAt(from);
+    list.insert(to.clamp(0, list.length), moved);
+    settings.setProviderOrder(list);
+  }
+}
+
+/// The move-up / move-down pair on an order row.
+class _OrderButtons extends StatelessWidget {
+  const _OrderButtons({required this.onUp, required this.onDown, required this.label});
+
+  final VoidCallback? onUp;
+  final VoidCallback? onDown;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = SoraTheme.of(context);
+    final c = theme.colors;
+    Widget button(VoidCallback? onTap, String direction) {
+      final enabled = onTap != null;
+      return Semantics(
+        label: 'Move $label $direction',
+        button: true,
+        enabled: enabled,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: c.surfaceRaised,
+              shape: BoxShape.circle,
+              border: Border.all(color: enabled ? c.borderStrong : c.border),
+            ),
+            child: Center(
+              child: SoraIcon(
+                direction == 'up' ? SoraIcons.close : SoraIcons.queue,
+                size: 16,
+                color: enabled ? c.text2 : c.border,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        button(onUp, 'up'),
+        const SizedBox(width: Space.x2),
+        button(onDown, 'down'),
+      ],
+    );
+  }
+}
+
+/// One provider credential field, in the sources page.
+class _ProviderField extends StatelessWidget {
+  const _ProviderField({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    this.obscure = false,
+  });
+
+  final String label;
+  final String value;
+  final ValueChanged<String> onChanged;
+  final bool obscure;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = SoraTheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Space.x4, Space.x3, Space.x4, Space.x1),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: theme.type.md),
+          const SizedBox(height: Space.x2),
+          SettingsTextField(
+            value: value,
+            onChanged: onChanged,
+            semanticLabel: label,
+            obscure: obscure,
+          ),
+        ],
       ),
     );
   }
@@ -822,6 +1272,50 @@ class _GlassTuneRow extends StatelessWidget {
           const SizedBox(height: Space.x2),
           GlassSlider(value: value, onChanged: onChanged),
         ],
+      ),
+    );
+  }
+}
+
+
+/// One font choice, as a chip that selects itself.
+class _FontChip extends StatelessWidget {
+  const _FontChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = SoraTheme.of(context);
+    final c = theme.colors;
+    return Semantics(
+      label: 'Font: $label',
+      selected: selected,
+      button: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.x3,
+            vertical: Space.x2,
+          ),
+          decoration: BoxDecoration(
+            color: selected ? c.accentWash : c.surfaceRaised,
+            borderRadius: Radii.pillAll,
+            border: Border.all(color: selected ? c.accent : c.border),
+          ),
+          child: Text(
+            label,
+            style: theme.type.sm
+                .copyWith(color: selected ? c.accentText : c.text2),
+          ),
+        ),
       ),
     );
   }

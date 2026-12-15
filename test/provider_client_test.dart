@@ -34,6 +34,10 @@ class _FakeCore implements SoraCore {
   }
 
   @override
+  Future<List<Track>> rankTracks(String query, List<Track> tracks) async =>
+      tracks;
+
+  @override
   Future<CoreRequest?> playerHttpRequest(String videoId) async {
     playerVideoId = videoId;
     return const CoreRequest(

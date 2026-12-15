@@ -219,3 +219,166 @@ persistence round trip, and the iOS shell test now asserting the band is
   it is public now (with its own doc note). The Rust tests had already
   passed on the failing run, including the new replay-protocol test.
 - Analyze: `utf8.decode` takes `allowMalformed`, not `allowInvalid`. Fixed.
+
+## Round six: the FEATURES.md backlog
+
+The user's ask: *Look at FEATURES.md and add these options one by one. Don't
+stop until everything is done adding.* Everything "Planned" that could be
+built honestly, was — with the statuses rewritten to what now runs.
+
+### The Rust half (commit a6d72c7)
+
+- **Providers**: JioSaavn (the public api.php — search.getResults,
+  song.getDetails, the DES-ECB media URL decrypted with the key every client
+  ships), SoundCloud (api-v2 search/streams), the user's provider order
+  (`set_order`, ties in the merge resolving by it), and InnerTube search
+  suggestions (music/get_search_suggestions, renderer-name agnostic).
+- **Lyrics sources**: KuGou (krc.kugou.com search/download, the XOR+gzip
+  `.krc` decrypt, KRC→LRC), Musixmatch (matcher/richsync/plain behind the
+  user's token), Genius (API search + the song page's lyrics markup).
+- **Playback**: the preload planner (which upcoming tracks to resolve when).
+- **Audio Lab**: BS.1770-4 gated integrated loudness with the ITU-exact
+  K-weighting (the DeMan shelving form — verified against the spec's own
+  coefficient table to every digit: a full-scale 997 Hz sine reads −3.01 LUFS
+  in the test), a 4x-oversampled true peak, a Hann-FFT octave spectrum, and
+  Symphonia decoding (m4a/AAC, MP3, FLAC, OGG, WAV — new deps `des`, `flate2`,
+  `base64`, `symphonia 0.5.4`). AutoEq graphic rows parsed to the ten ISO
+  bands.
+- **Export**: WebM/Opus→Ogg remux (EBML walk with id/size vints handled
+  separately — block track numbers are marker-included ids, not sizes; the
+  OpusHead preserved, granules from each packet's TOC with the real config
+  table, the Ogg CRC), FLAC-in-MP4→bare FLAC (the stsz/stsc/stco sample
+  table), and MP4 ilst tags (moov rebuilt at the end with a free box of the
+  old size keeping every chunk offset true) + Ogg Vorbis comments. Files
+  cross as paths, so megabyte audio never rides the JSON bridge.
+
+`cargo test` on the crate: 146 passing (110 of them the backlog's), clippy
+`--all-targets -D warnings` clean, rustfmt applied. All of this ran locally
+(rustc 1.100.1, matching CI's stable) before it was committed.
+
+### The app half (commit 000af57)
+
+- **Search**: every enabled source in the user's order — the merge then
+  ranked once through the core; suggestions as tappable chips while typing;
+  any provider's stream resolved (JioSaavn's DES media URL, SoundCloud's
+  progressive URL, Navidrome's `stream.view` with the salt+md5 auth, all in
+  `ProviderClient.sourceFor`).
+- **Playback**: downloads on disk play from there (offline), the queue
+  persists across restarts (the core's session JSON, written on every listen
+  that counts), listens scrobble (ListenBrainz by token; Last.fm with the
+  api key/secret/session-key fields and the md5 signature), the track end
+  advances the queue (the gap that was always there), and `CrossfadeSink`
+  runs two alternating players for the crossfade with the preload feeding
+  the next URI in. audio_service carries the lock-screen controls;
+  audio_session pauses on calls (the settings switch).
+- **The Audio Lab**: the platform equalizer's real bands as live sliders
+  (Android's, on the shared audio session), the AutoEq import, and the
+  analysis of what is playing off its downloaded file — LUFS, dBTP, octave
+  bars.
+- **The library**: Songs (picked files anywhere, a real folder scan where
+  Dart sees the file system), local playlists (create/fill/reorder/persist),
+  the top-tracks playlist, and the Recap tab. Home gets the Explore chips
+  (FEmusic_moods_and_genres, each chip's own params loading its shelf) and
+  the layout editor over its shelves. The artist page carries the Wikipedia
+  bio.
+- **Settings**: sources with their own fields and order; lyrics sources with
+  priority and tokens; integrations; backup over WebDAV; Spotify import;
+  crossfade, pause-on-call, the font, the nav layout editor, incognito and
+  the launch lock; tools — profiles with passcodes, the debug log, the LAN
+  remote (pairing-coded HTTP on the device), the update check, and the Audio
+  Lab.
+- **Fonts**: the design's own faces committed — Instrument Serif, Geist,
+  Geist Mono (all SIL OFL, from Google Fonts' repositories) — and offered as
+  the setting; the iOS style stays on the system face.
+- **The wizard and the lock**: a three-step onboarding at first launch, and
+  the passcode gate when the launch lock is armed.
+
+New deps: `audio_session ^0.1.25`. Tests: 129 passing — the new
+`test/backlog_test.dart` covers the fallback twins (including the krc
+XOR+gzip round trip), the stores, the profiles and the new settings fields.
+
+### Still honestly not done (FEATURES.md says so)
+
+The FX-chain/liveprog Audio Lab (needs a native DSP graph), Cast and
+Android Auto (platform SDKs), Shazam, the Dynamic-Island lyrics, Muzo
+(needs sora-private's backend), Discord (breaks their terms), the
+BetterLyrics/DirectLyrics/YouLyPlus/SimpMusic/Paxsenix lyric clients, the
+InnerTube artist subpages, the story-form Recap, Google-Drive backup, and a
+video canvas background (a real video stream through a video plugin, not
+drawn as if it were there).
+
+## Round six, fix cycle: the launch screen hang
+
+The round-six APK never reached its first frame — the launch screen (the app
+icon) stayed forever on every start. The chain: `SettingsController.restore()`
+runs inside `main()`'s `Future.wait`; round six made it push the restored
+settings to the native core, and `set_provider_order` had been given
+`Vec<ProviderKind>` on the Rust side — serde reads variant names ("InnerTube")
+while the Dart side sends the ids ("innertube"), and "soundcloud" is not a
+variant at all. The deserialization error crossed the bridge as a
+`NativeCoreError`, walked out of `restore()`, killed the `Future.wait`, and
+`runApp()` never ran.
+
+Fixed three ways, so it cannot come back by any one path:
+
+- the core takes `Vec<String>` ids and maps them itself
+  (`ProviderKind::from_id`, unknown ids ignored — the Dart-side
+  `ProviderConfig` is what orders searches; the tests pin that the bridge
+  carries ids, never variant names);
+- `restore()`'s core pushes are each best-effort (`_pushRestoredToCore`);
+- `main()` guards every restore future, and the media services now attach
+  after the first frame — off the launch path — so a platform service that
+  never answers degrades to no lock-screen controls instead of a frozen
+  splash.
+
+`test/launch_path_test.dart` pins the contracts, including a core that
+throws on every restore call and a launch that still completes. CI run #83
+(641e854) is green end to end.
+
+## Round seven, A-D: the FEATURES.md inventory emptied
+
+The four rows that still said Planned or Partial after round six, each one
+implemented rather than re-labelled:
+
+| # | Feature | Status | Where |
+|---|---|---|---|
+| A | The four token-less lyric sources: BetterLyrics, YouLyPlus, SimpMusic, Paxsenix — plus the player wiring round six never made | **Done** | `rust/src/lyrics_sources.rs` (request builders, parsers, a clock-and-offset TTML→LRC, inline word-stamp stripping), the fallback twins in `lib/net/fallback_sources.dart`, the bridge through `api.rs`/`ffi.rs`/`native_core.dart`, the priority sheet's new rows — and the player now fetches through the settings' order (`lib/net/lyrics_multi.dart` wired in `lib/state/player_state.dart`), which the round-six sheet never did. DirectLyrics is not portable: directlyrics.com serves a parked redirect, there is no page left to read |
+| B | Artist songs / albums / similar subpages | **Done** | An unfiltered InnerTube search resolves the artist's channel (the song filter strips the artist row out), then the browse: top songs playable, album and single carousels into the releases shelf where a tap browses the album's own tracks into the detail sheet, similar-artist tiles that open the next page by channel id — `lib/net/innertube.dart`, `lib/screens/artist_screen.dart` |
+| C | TuneMyMusic's export format — and imports that actually play | **Done** | `parseExportCsv` in `lib/net/integrations.dart`: a header row maps its columns wherever they sit, or the plain four-column order; quoted fields, embedded commas, doubled quotes, CRLF; rows without a title and artist skip. The Import screen picks the file (`file_picker`) into a local playlist. And the round-six gap behind it: imported entries (Spotify's too) now resolve to a playable source through search when played — `provider_client._importedStream` — instead of returning null because 'spotify' was no stream provider |
+| D | Canvas / artist video | **Done** | The second, video-only stream the note asked for: the player response's smallest video format (`pickVideoUrl`), resolved per track behind Settings > Playback's Video background switch, rendered through the `video_player` plugin (`lib/ui/video_background.dart`) in the art's place — muted and looped, canvas-style; off or unresolvable, the drawn key art stays |
+
+A saved lyric order older than a source gets the new ids appended at restore,
+so an old settings file cannot hide the new sources; unknown ids are dropped
+on read and on write.
+
+## Round seven, verification
+
+- Rust: `cargo test --all-features` and clippy `-D warnings` in CI; the new
+  lyrics_sources tests cover the four clients end to end (request shapes,
+  TTML clock and offset forms, entity decoding, the elrc word-stamp strip,
+  the mirror list, the SimpMusic two-step, the Paxsenix lrc/content/plain
+  order).
+- Flutter: the backlog tests cover the fallback twins of all four sources and
+  the source-id→enum mapping; the innertube tests cover the artist page
+  (channel-id resolution, songs/albums/singles/similar parsing, the videos
+  shelf staying out), the TuneMyMusic CSV shapes and the smallest-video pick.
+  New dep: `video_player ^2.9.0` (the canvas).
+
+## Round seven, fix cycle
+
+Three turns, all caught by CI:
+
+- the SimpMusic parser trimmed the synced LRC it serves (the trailing
+  newline is part of what was served, and the Dart twin keeps it) — now it
+  passes the body through as-is;
+- app.dart reached for `_settings` from inside `_Shell`, which holds its own
+  `settings` field, and referenced `SoraCore` without its import; the new
+  Video background row carried a raw apostrophe inside single-quoted Dart;
+- the hand-squashed artist-page test body was truncated mid-JSON (which is
+  why it parsed to nothing), the browse expectation missed the request's
+  `prettyPrint=false`, and the CSV and BetterLyrics tests over-escaped their
+  quotes — a raw string keeps the JSON's own escapes, and a quoted CSV field
+  needs none at all in single-quoted Dart.
+
+CI run #93 (7dc3833) is green end to end: Rust core, Flutter app, Android
+build.

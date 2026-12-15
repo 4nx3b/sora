@@ -173,9 +173,13 @@ class SoraColors {
 /// The type scale. Sizes are the site's, in logical pixels.
 @immutable
 class SoraTypography {
-  const SoraTypography(this._text, {this.systemFont = false});
+  const SoraTypography(this._text, {this.systemFont = false, this.familyOverride});
 
   final Color _text;
+
+  /// The user's font choice (Settings > Appearance > Font): one of the
+  /// bundled families by name, or null for the design's own pairing.
+  final String? familyOverride;
 
   /// In the iOS style the whole app is the platform's own font, as UIKit's
   /// is: no family is requested, so the system face is used.
@@ -191,11 +195,11 @@ class SoraTypography {
   static const _sansFallback = ['system-ui', 'Segoe UI', 'Roboto', 'sans-serif'];
   static const _monoFallback = ['SFMono-Regular', 'Menlo', 'Consolas', 'monospace'];
 
-  String? get _sansFamily => systemFont ? null : _sans;
+  String? get _sansFamily => systemFont ? null : (familyOverride ?? _sans);
   List<String> get _sansFamilyFallback => systemFont ? const [] : _sansFallback;
-  String? get _serifFamily => systemFont ? null : _display;
+  String? get _serifFamily => systemFont ? null : (familyOverride ?? _display);
   List<String> get _serifFamilyFallback => systemFont ? const [] : _serifFallback;
-  String? get _monoFamily => systemFont ? null : _mono;
+  String? get _monoFamily => systemFont ? null : (familyOverride ?? _mono);
   List<String> get _monoFamilyFallback => systemFont ? const [] : _monoFallback;
 
   TextStyle get hero => TextStyle(
@@ -306,8 +310,14 @@ class SoraTheme extends InheritedWidget {
     double tintStrength = 0.6,
     double radiusScale = 1.0,
     bool glow = true,
+    String font = 'system',
     required super.child,
-  })  : type = SoraTypography(colors.text, systemFont: mode == ThemeMode.ios),
+  })  : type = SoraTypography(
+          colors.text,
+          systemFont: mode == ThemeMode.ios,
+          familyOverride:
+              mode == ThemeMode.ios || font == 'system' ? null : font,
+        ),
         glassTint = _resolvedGlassTint(tint, tintStrength),
         glassTintStrength = tintStrength,
         glassRadiusScale = radiusScale,

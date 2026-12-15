@@ -40,7 +40,13 @@ class PosterCard extends StatelessWidget {
   factory PosterCard.album(Album album, {required VoidCallback onTap}) => PosterCard(
         title: album.title,
         subtitle: album.artist,
-        fact: '${album.trackCount} tracks',
+        // A remote album's count is unknown until its page is opened; its
+        // year says more than a false zero.
+        fact: album.trackCount > 0
+            ? '${album.trackCount} tracks'
+            : album.year != null
+                ? '${album.year}'
+                : 'Album',
         seed: artSeed(album.id),
         onTap: onTap,
       );

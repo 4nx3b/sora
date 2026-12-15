@@ -10,16 +10,22 @@
 //! API contract.
 
 use crate::cache::ByteCache;
-use crate::lyrics::{parse_lrc, Lyrics};
-use crate::models::{format_duration, PlayerSnapshot, RepeatMode, Track};
-use crate::providers::{InnerTube, ProviderKind, ProviderRegistry, ProviderRequest};
-use crate::queue::Queue;
-use crate::session::{
-    counts_as_listen, History, HistoryEntry, RecentSearches, Session, SleepCheck, SleepTimer,
-    TrackPlays, Tuning, SESSION_VERSION,
+use crate::lyrics::{Lyrics, parse_lrc};
+use crate::lyrics_sources::{
+    BetterLyrics, Genius, KuGou, Musixmatch, Paxsenix, SimpMusic, SimpMusicHit,
+    YouLyPlus,
 };
+use crate::models::{PlayerSnapshot, RepeatMode, Track, format_duration};
+use crate::providers::{
+    InnerTube, JioSaavn, ProviderKind, ProviderRegistry, ProviderRequest, SoundCloud,
+};
+use crate::queue::Queue;
 use crate::ranking::rank;
-use crate::stream::{buffer_target_ms, plan_chunks, select_format, AudioFormat, Quality};
+use crate::session::{
+    History, HistoryEntry, RecentSearches, SESSION_VERSION, Session, SleepCheck, SleepTimer,
+    TrackPlays, Tuning, counts_as_listen,
+};
+use crate::stream::{AudioFormat, Quality, buffer_target_ms, plan_chunks, select_format};
 use parking_lot::Mutex;
 use std::sync::OnceLock;
 
@@ -29,6 +35,17 @@ pub struct Engine {
     cache: ByteCache,
     providers: ProviderRegistry,
     innertube: InnerTube,
+    /// The backlog providers, configured through the settings.
+    jiosaavn: JioSaavn,
+    soundcloud: SoundCloud,
+    /// The lyric sources that need configuration or none.
+    kugou: KuGou,
+    musixmatch: Musixmatch,
+    genius: Genius,
+    betterlyrics: BetterLyrics,
+    youlyplus: YouLyPlus,
+    simpmusic: SimpMusic,
+    paxsenix: Paxsenix,
     lyrics: Option<Lyrics>,
     quality: Quality,
     position_ms: u64,
@@ -48,6 +65,15 @@ impl Engine {
             cache: ByteCache::new(512 * 1024 * 1024),
             providers: ProviderRegistry::default(),
             innertube: InnerTube::default(),
+            jiosaavn: JioSaavn::default(),
+            soundcloud: SoundCloud::default(),
+            kugou: KuGou::default(),
+            musixmatch: Musixmatch::default(),
+            genius: Genius::default(),
+            betterlyrics: BetterLyrics::default(),
+            youlyplus: YouLyPlus::default(),
+            simpmusic: SimpMusic::default(),
+            paxsenix: Paxsenix::default(),
             lyrics: None,
             quality: Quality::Normal,
             position_ms: 0,
@@ -434,12 +460,22 @@ impl From<ProviderRequest> for HttpRequest {
 
 /// The full InnerTube search call. `None` when offline.
 pub fn search_http_request(query: String) -> Option<HttpRequest> {
-    engine().lock().innertube.search(&query).ok().map(Into::into)
+    engine()
+        .lock()
+        .innertube
+        .search(&query)
+        .ok()
+        .map(Into::into)
 }
 
 /// The InnerTube player call for a native video id (without the `innertube:` prefix).
 pub fn player_http_request(video_id: String) -> Option<HttpRequest> {
-    engine().lock().innertube.player(&video_id).ok().map(Into::into)
+    engine()
+        .lock()
+        .innertube
+        .player(&video_id)
+        .ok()
+        .map(Into::into)
 }
 
 /// Parse a player response and pick the format for the current quality.
@@ -535,7 +571,10 @@ mod network_tests {
         assert!(r.headers.iter().any(|h| h.name == "Origin"));
         let body: serde_json::Value = serde_json::from_str(r.body.as_deref().unwrap()).unwrap();
         assert_eq!(body["query"], "harbour");
-        assert!(body["context"]["client"].is_object(), "context stays nested");
+        assert!(
+            body["context"]["client"].is_object(),
+            "context stays nested"
+        );
     }
 
     #[test]
@@ -545,4 +584,343 @@ mod network_tests {
         let body: serde_json::Value = serde_json::from_str(r.body.as_deref().unwrap()).unwrap();
         assert_eq!(body["videoId"], "abc123");
     }
+}
+
+// ── the FEATURES.md backlog: providers, lyrics sources, preload, audio lab ──
+
+use crate::analysis::AnalysisReport;
+use crate::autoeq::{EqBand, parse_graphic_eq};
+use crate::lyrics_sources::{GeniusHit, KuGouCandidate};
+use crate::preload::{PreloadStep, preload_plan as plan_preloads};
+use crate::remux::{extract_flac_from_mp4, remux_webm_to_ogg};
+use crate::tags::{VorbisComment, tag_mp4};
+
+/// Search suggestions while typing (InnerTube's own dropdown).
+pub fn suggestions_request(query: String) -> Option<HttpRequest> {
+    let e = engine().lock();
+    e.innertube.suggestions(&query).ok().map(Into::into)
+}
+
+pub fn parse_suggestions(body: String) -> Vec<String> {
+    engine().lock().innertube.parse_suggestions(&body)
+}
+
+/// The user's provider order, as the ids the Dart side carries
+/// ("innertube", "jiosaavn", …). Unknown ids — the Dart list is wider than
+/// the core's kinds — are ignored, and the enabled providers reordered.
+///
+/// The ids, never serde's enum variant names: the first version of this
+/// took `Vec<ProviderKind>` and serde refused the lowercase ids, the
+/// exception walked out of `restore` into `main`, and the app never
+/// reached `runApp` — the launch screen stayed forever.
+pub fn set_provider_order(order: Vec<String>) {
+    let kinds: Vec<ProviderKind> =
+        order.iter().filter_map(|id| ProviderKind::from_id(id)).collect();
+    engine().lock().providers.set_order(&kinds);
+}
+
+// ── JioSaavn ──
+
+pub fn jiosaavn_search_request(query: String) -> Option<HttpRequest> {
+    let e = engine().lock();
+    e.jiosaavn.search(&query).ok().map(Into::into)
+}
+
+pub fn parse_jiosaavn_search(body: String) -> Vec<Track> {
+    engine()
+        .lock()
+        .jiosaavn
+        .parse_search(&body)
+        .unwrap_or_default()
+}
+
+/// `song.getDetails` for one JioSaavn track id, for the playable URL.
+pub fn jiosaavn_song_request(song_id: String) -> Option<HttpRequest> {
+    let e = engine().lock();
+    e.jiosaavn.song_details(&song_id).ok().map(Into::into)
+}
+
+pub fn jiosaavn_media_url(body: String) -> Option<String> {
+    let e = engine().lock();
+    e.jiosaavn.parse_media_url(&body, e.quality)
+}
+
+// ── SoundCloud ──
+
+pub fn set_soundcloud_client_id(client_id: String) {
+    let mut e = engine().lock();
+    e.soundcloud.client_id = client_id;
+}
+
+pub fn soundcloud_search_request(query: String) -> Option<HttpRequest> {
+    let e = engine().lock();
+    e.soundcloud.search(&query).ok().map(Into::into)
+}
+
+pub fn parse_soundcloud_search(body: String) -> Vec<Track> {
+    engine()
+        .lock()
+        .soundcloud
+        .parse_search(&body)
+        .unwrap_or_default()
+}
+
+pub fn soundcloud_streams_request(track_id: String) -> Option<HttpRequest> {
+    let e = engine().lock();
+    e.soundcloud.track_streams(&track_id).ok().map(Into::into)
+}
+
+pub fn soundcloud_parse_streams(body: String) -> Option<String> {
+    engine().lock().soundcloud.parse_streams(&body)
+}
+
+// ── lyrics sources ──
+
+/// The user's own tokens for the two lyric sources that need one.
+pub fn set_lyrics_tokens(musixmatch: String, genius: String) {
+    let mut e = engine().lock();
+    e.musixmatch.user_token = musixmatch;
+    e.genius.token = genius;
+}
+
+// KuGou
+pub fn kugou_search_request(keyword: String, duration_ms: u64) -> HttpRequest {
+    engine()
+        .lock()
+        .kugou
+        .search_request(&keyword, duration_ms)
+        .into()
+}
+
+pub fn parse_kugou_candidates(xml: String) -> Vec<KuGouCandidate> {
+    engine().lock().kugou.parse_candidates(&xml)
+}
+
+pub fn kugou_download_request(candidate: KuGouCandidate, keyword: String) -> HttpRequest {
+    engine()
+        .lock()
+        .kugou
+        .download_request(&candidate, &keyword)
+        .into()
+}
+
+/// A .krc payload to LRC: decrypt, then convert the line grammar.
+pub fn kugou_to_lrc(krc: Vec<u8>) -> Option<String> {
+    let e = engine().lock();
+    let text = e.kugou.decrypt_krc(&krc)?;
+    let lrc = e.kugou.krc_to_lrc(&text);
+    (!lrc.trim().is_empty()).then_some(lrc)
+}
+
+// Musixmatch
+pub fn musixmatch_matcher_request(title: String, artist: String) -> Option<HttpRequest> {
+    engine()
+        .lock()
+        .musixmatch
+        .matcher_request(&title, &artist)
+        .ok()
+        .map(Into::into)
+}
+
+pub fn musixmatch_richsync_request(track_id: u64) -> Option<HttpRequest> {
+    engine()
+        .lock()
+        .musixmatch
+        .richsync_request(track_id)
+        .ok()
+        .map(Into::into)
+}
+
+pub fn musixmatch_lyrics_request(title: String, artist: String) -> Option<HttpRequest> {
+    engine()
+        .lock()
+        .musixmatch
+        .lyrics_request(&title, &artist)
+        .ok()
+        .map(Into::into)
+}
+
+pub fn musixmatch_track_id(body: String) -> Option<u64> {
+    engine().lock().musixmatch.parse_track_id(&body)
+}
+
+pub fn musixmatch_richsync(body: String) -> Option<String> {
+    engine().lock().musixmatch.parse_richsync(&body)
+}
+
+pub fn musixmatch_plain_lyrics(body: String) -> Option<String> {
+    engine().lock().musixmatch.parse_plain_lyrics(&body)
+}
+
+// Genius
+pub fn genius_search_request(query: String) -> Option<HttpRequest> {
+    engine()
+        .lock()
+        .genius
+        .search_request(&query)
+        .ok()
+        .map(Into::into)
+}
+
+pub fn genius_hits(body: String) -> Vec<GeniusHit> {
+    engine().lock().genius.parse_search(&body)
+}
+
+pub fn genius_page_request(url: String) -> HttpRequest {
+    engine().lock().genius.page_request(&url).into()
+}
+
+pub fn genius_extract_lyrics(html: String) -> Option<String> {
+    engine().lock().genius.extract_lyrics(&html)
+}
+
+// BetterLyrics, YouLyPlus, SimpMusic, Paxsenix — the four token-less sources
+// round six left planned. Each is one request builder plus one parser; Dart
+// moves the bytes and walks the priority list.
+
+pub fn betterlyrics_lyrics_request(
+    title: String,
+    artist: String,
+    duration_sec: u64,
+) -> HttpRequest {
+    engine()
+        .lock()
+        .betterlyrics
+        .lyrics_request(&title, &artist, duration_sec)
+        .into()
+}
+
+pub fn betterlyrics_lyrics(body: String) -> Option<String> {
+    engine().lock().betterlyrics.parse_lyrics(&body)
+}
+
+pub fn youlyplus_mirrors() -> Vec<String> {
+    engine().lock().youlyplus.mirrors.clone()
+}
+
+pub fn youlyplus_lyrics_request(
+    mirror: String,
+    title: String,
+    artist: String,
+    duration_sec: u64,
+) -> Option<HttpRequest> {
+    let e = engine().lock();
+    // Only the configured mirrors: the list is the app's own, not an
+    // arbitrary-URL pipe.
+    let mirror = e
+        .youlyplus
+        .mirrors
+        .iter()
+        .find(|m| *m == &mirror)?
+        .clone();
+    Some(e.youlyplus.lyrics_request(&mirror, &title, &artist, duration_sec).into())
+}
+
+pub fn youlyplus_lyrics(body: String) -> Option<String> {
+    engine().lock().youlyplus.parse_lyrics(&body)
+}
+
+pub fn simpmusic_search_request(query: String) -> HttpRequest {
+    engine().lock().simpmusic.search_request(&query).into()
+}
+
+pub fn simpmusic_hits(body: String) -> Vec<SimpMusicHit> {
+    engine().lock().simpmusic.parse_search(&body)
+}
+
+pub fn simpmusic_lyrics_request(video_id: String) -> HttpRequest {
+    engine().lock().simpmusic.lyrics_request(&video_id).into()
+}
+
+pub fn simpmusic_lyrics(body: String) -> Option<String> {
+    engine().lock().simpmusic.parse_lyrics(&body)
+}
+
+pub fn paxsenix_lyrics_request(title: String, artist: String) -> HttpRequest {
+    engine().lock().paxsenix.lyrics_request(&title, &artist).into()
+}
+
+pub fn paxsenix_lyrics(body: String) -> Option<String> {
+    engine().lock().paxsenix.parse_lyrics(&body)
+}
+
+
+// ── preload planner ──
+
+pub fn preload_plan(duration_ms: u64, position_ms: u64) -> Vec<PreloadStep> {
+    plan_preloads(duration_ms, position_ms)
+}
+
+// ── audio lab ──
+
+pub fn analyze_pcm(
+    pcm: Vec<f32>,
+    channels: u16,
+    sample_rate: u32,
+) -> Result<AnalysisReport, String> {
+    crate::analysis::analyze_pcm(&pcm, channels, sample_rate)
+}
+
+pub fn analyze_file(bytes: Vec<u8>) -> Result<AnalysisReport, String> {
+    crate::analysis::analyze_file(bytes)
+}
+
+pub fn parse_autoeq(graphic_eq_line: String) -> Vec<EqBand> {
+    parse_graphic_eq(&graphic_eq_line)
+}
+
+// ── export: remux and tags ──
+
+pub fn remux_webm(webm: Vec<u8>, tags: VorbisComment) -> Result<Vec<u8>, String> {
+    remux_webm_to_ogg(&webm, &tags)
+}
+
+pub fn flac_from_mp4(mp4: Vec<u8>) -> Result<Vec<u8>, String> {
+    extract_flac_from_mp4(&mp4)
+}
+
+pub fn tag_mp4_file(bytes: Vec<u8>, tags: VorbisComment) -> Result<Vec<u8>, String> {
+    tag_mp4(&bytes, &tags)
+}
+
+// ── the same features, path- and base64-shaped for the bridge ──
+//
+// Files cross as paths (the app's documents and cache dirs are Dart's to
+// know) and short binary payloads as base64, so megabyte audio never rides
+// the JSON bridge as an array of numbers.
+
+/// A downloaded .krc payload (base64) to LRC text.
+pub fn kugou_to_lrc_base64(krc_base64: String) -> Option<String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(krc_base64.trim())
+        .ok()?;
+    kugou_to_lrc(bytes)
+}
+
+/// A file on disk (a cached or downloaded track) through the full analysis.
+pub fn analyze_file_at(path: String) -> Result<AnalysisReport, String> {
+    let bytes = std::fs::read(&path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    crate::analysis::analyze_file(bytes)
+}
+
+/// WebM/Opus on disk to an Ogg/Opus file with the tags written into it.
+pub fn remux_webm_at(path: String, out_path: String, tags: VorbisComment) -> Result<(), String> {
+    let bytes = std::fs::read(&path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    let ogg = remux_webm_to_ogg(&bytes, &tags)?;
+    std::fs::write(&out_path, ogg).map_err(|e| format!("cannot write {out_path}: {e}"))
+}
+
+/// FLAC-in-MP4 on disk to a bare FLAC file.
+pub fn flac_from_mp4_at(path: String, out_path: String) -> Result<(), String> {
+    let bytes = std::fs::read(&path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    let flac = extract_flac_from_mp4(&bytes)?;
+    std::fs::write(&out_path, flac).map_err(|e| format!("cannot write {out_path}: {e}"))
+}
+
+/// An MP4 on disk with its tags rewritten into the copy at [out_path].
+pub fn tag_mp4_at(path: String, out_path: String, tags: VorbisComment) -> Result<(), String> {
+    let bytes = std::fs::read(&path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    let tagged = tag_mp4(&bytes, &tags)?;
+    std::fs::write(&out_path, tagged).map_err(|e| format!("cannot write {out_path}: {e}"))
 }

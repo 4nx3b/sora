@@ -29,6 +29,10 @@ dependencies:
   # this is the platform sink and the notification/lockscreen controls.
   just_audio: ^0.9.40
   audio_service: ^0.18.15
+  # Interruptions (a phone call) and noisy-route changes pause playback
+  # (FEATURES.md, "Pause on call"); just_audio already depends on it, this
+  # makes the import explicit.
+  audio_session: ^0.1.25
   # The iOS style (Settings > Appearance > iOS): Apple's Liquid Glass as a
   # material — bars, buttons, controls, sheets, alerts and popovers (pub.dev/
   # packages/liquidum). Replaces the earlier hand-drawn liquid glass port.
@@ -40,6 +44,10 @@ dependencies:
   # Extensions > Install from file: picks a downloaded `.mornye-ext`/`.sflx`
   # package from the device. No other file access in the app.
   file_picker: ^13.6.3
+  # The canvas-style video background (FEATURES.md, "Canvas / artist
+  # video"): a real video-only stream from the track's player response,
+  # muted and looped behind the player's art (lib/ui/video_background.dart).
+  video_player: ^2.9.0
   # SAPISIDHASH for the YouTube Music session's InnerTube authorization
   # header (lib/net/ytm_auth.dart) — the SHA-1 the header is named after.
   crypto: ^3.0.6

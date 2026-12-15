@@ -8,7 +8,9 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
+import '../net/fallback_sources.dart' as local_sources;
 import '../net/innertube.dart' as innertube;
 import 'models.dart';
 
@@ -97,6 +99,74 @@ abstract class SoraCore {
   /// JSON for the app to write to disk, and back. A bad file returns false.
   Future<String> saveSession();
   Future<bool> restoreSession(String json);
+
+  // ── the FEATURES.md backlog ──────────────────────────────────────────────
+
+  // Search suggestions while typing; the provider order the user set.
+  Future<CoreRequest?> suggestionsHttpRequest(String query);
+  Future<List<String>> parseSuggestions(String body);
+  Future<void> setProviderOrder(List<String> order);
+
+  // JioSaavn.
+  Future<CoreRequest?> jiosaavnSearchRequest(String query);
+  Future<List<Track>> parseJiosaavnSearch(String body);
+  Future<CoreRequest?> jiosaavnSongRequest(String songId);
+  Future<String?> jiosaavnMediaUrl(String body);
+
+  // SoundCloud, with its public client id from the settings.
+  Future<void> setSoundcloudClientId(String clientId);
+  Future<CoreRequest?> soundcloudSearchRequest(String query);
+  Future<List<Track>> parseSoundcloudSearch(String body);
+  Future<CoreRequest?> soundcloudStreamsRequest(String trackId);
+  Future<String?> soundcloudParseStreams(String body);
+
+  // Lyric sources beyond LRCLIB. The two that need a token take it here so
+  // the user supplies their own (Settings > Lyrics).
+  Future<void> setLyricsTokens({required String musixmatch, required String genius});
+  Future<CoreRequest?> kugouSearchRequest(String keyword, int durationMs);
+  Future<List<KuGouCandidate>> parseKugouCandidates(String xml);
+  Future<CoreRequest?> kugouDownloadRequest(KuGouCandidate candidate, String keyword);
+  Future<String?> kugouToLrc(String krcBase64);
+  Future<CoreRequest?> musixmatchMatcherRequest(String title, String artist);
+  Future<CoreRequest?> musixmatchRichsyncRequest(int trackId);
+  Future<CoreRequest?> musixmatchLyricsRequest(String title, String artist);
+  Future<int?> musixmatchTrackId(String body);
+  Future<String?> musixmatchRichsync(String body);
+  Future<String?> musixmatchPlainLyrics(String body);
+  Future<CoreRequest?> geniusSearchRequest(String query);
+  Future<List<GeniusHit>> geniusHits(String body);
+  Future<CoreRequest?> geniusPageRequest(String url);
+  Future<String?> geniusExtractLyrics(String html);
+
+  // The token-less lyric sources: BetterLyrics, YouLyPlus, SimpMusic, Paxsenix.
+  Future<CoreRequest?> betterlyricsLyricsRequest(String title, String artist, int durationSec);
+  Future<String?> betterlyricsLyrics(String body);
+  Future<List<String>> youlyplusMirrors();
+  Future<CoreRequest?> youlyplusLyricsRequest(String mirror, String title, String artist, int durationSec);
+  Future<String?> youlyplusLyrics(String body);
+  Future<CoreRequest?> simpmusicSearchRequest(String query);
+  Future<List<SimpMusicHit>> simpmusicHits(String body);
+  Future<CoreRequest?> simpmusicLyricsRequest(String videoId);
+  Future<String?> simpmusicLyrics(String body);
+  Future<CoreRequest?> paxsenixLyricsRequest(String title, String artist);
+  Future<String?> paxsenixLyrics(String body);
+
+  // The preload planner: which upcoming tracks to resolve, and when.
+  Future<List<PreloadStep>> preloadPlan(int durationMs, int positionMs);
+
+  // The Audio Lab.
+  ///
+  /// Files on disk only (the app's own cache and download files); null when
+  /// the file cannot be read or decoded.
+  Future<AnalysisReport?> analyzeFile(String path);
+  Future<List<EqBand>> parseAutoeq(String graphicEqLine);
+
+  // Export: remux and tags, all on files the app already holds.
+  ///
+  /// Null when the remux or tagging fails (a file of the wrong shape).
+  Future<bool> remuxWebmToOgg(String path, String outPath, ExportTags tags);
+  Future<bool> flacFromMp4(String path, String outPath);
+  Future<bool> tagMp4(String path, String outPath, ExportTags tags);
 }
 
 /// Used before the native library is wired up, and in widget tests. Keeps the
@@ -398,4 +468,200 @@ class _FallbackCore implements SoraCore {
 
   @override
   Future<bool> restoreSession(String json) async => false;
+
+  // ── the backlog, in-memory where it can be, empty where it cannot ──
+
+  @override
+  Future<CoreRequest?> suggestionsHttpRequest(String query) async =>
+      local_sources.suggestionsRequest(query);
+
+  @override
+  Future<List<String>> parseSuggestions(String body) async =>
+      local_sources.parseSuggestions(body);
+
+  @override
+  Future<void> setProviderOrder(List<String> order) async {}
+
+  @override
+  Future<CoreRequest?> jiosaavnSearchRequest(String query) async =>
+      local_sources.jiosaavnSearchRequest(query);
+
+  @override
+  Future<List<Track>> parseJiosaavnSearch(String body) async =>
+      local_sources.parseJiosaavnSearch(body);
+
+  @override
+  Future<CoreRequest?> jiosaavnSongRequest(String songId) async =>
+      local_sources.jiosaavnSongRequest(songId);
+
+  @override
+  Future<String?> jiosaavnMediaUrl(String body) async =>
+      local_sources.jiosaavnMediaUrl(body);
+
+  @override
+  Future<void> setSoundcloudClientId(String clientId) async {
+    local_sources.FallbackSources.soundcloudClientId = clientId;
+  }
+
+  @override
+  Future<CoreRequest?> soundcloudSearchRequest(String query) async =>
+      local_sources.soundcloudSearchRequest(query);
+
+  @override
+  Future<List<Track>> parseSoundcloudSearch(String body) async =>
+      local_sources.parseSoundcloudSearch(body);
+
+  @override
+  Future<CoreRequest?> soundcloudStreamsRequest(String trackId) async =>
+      local_sources.soundcloudStreamsRequest(trackId);
+
+  @override
+  Future<String?> soundcloudParseStreams(String body) async =>
+      local_sources.soundcloudParseStreams(body);
+
+  @override
+  Future<void> setLyricsTokens({required String musixmatch, required String genius}) async {
+    local_sources.FallbackSources.musixmatchToken = musixmatch;
+    local_sources.FallbackSources.geniusToken = genius;
+  }
+
+  @override
+  Future<CoreRequest?> kugouSearchRequest(String keyword, int durationMs) async =>
+      local_sources.kugouSearchRequest(keyword, durationMs);
+
+  @override
+  Future<List<KuGouCandidate>> parseKugouCandidates(String xml) async =>
+      local_sources.parseKugouCandidates(xml);
+
+  @override
+  Future<CoreRequest?> kugouDownloadRequest(KuGouCandidate candidate, String keyword) async =>
+      local_sources.kugouDownloadRequest(candidate, keyword);
+
+  @override
+  Future<String?> kugouToLrc(String krcBase64) async =>
+      local_sources.kugouToLrc(krcBase64);
+
+  @override
+  Future<CoreRequest?> musixmatchMatcherRequest(String title, String artist) async =>
+      local_sources.musixmatchMatcherRequest(title, artist);
+
+  @override
+  Future<CoreRequest?> musixmatchRichsyncRequest(int trackId) async =>
+      local_sources.musixmatchRichsyncRequest(trackId);
+
+  @override
+  Future<CoreRequest?> musixmatchLyricsRequest(String title, String artist) async =>
+      local_sources.musixmatchLyricsRequest(title, artist);
+
+  @override
+  Future<int?> musixmatchTrackId(String body) async =>
+      local_sources.musixmatchTrackId(body);
+
+  @override
+  Future<String?> musixmatchRichsync(String body) async =>
+      local_sources.musixmatchRichsync(body);
+
+  @override
+  Future<String?> musixmatchPlainLyrics(String body) async =>
+      local_sources.musixmatchPlainLyrics(body);
+
+  @override
+  Future<CoreRequest?> geniusSearchRequest(String query) async =>
+      local_sources.geniusSearchRequest(query);
+
+  @override
+  Future<List<GeniusHit>> geniusHits(String body) async =>
+      local_sources.geniusHits(body);
+
+  @override
+  Future<CoreRequest?> geniusPageRequest(String url) async =>
+      local_sources.geniusPageRequest(url);
+
+  @override
+  Future<String?> geniusExtractLyrics(String html) async =>
+      local_sources.geniusExtractLyrics(html);
+
+  @override
+  Future<CoreRequest?> betterlyricsLyricsRequest(String title, String artist, int durationSec) async =>
+      local_sources.betterlyricsLyricsRequest(title, artist, durationSec);
+
+  @override
+  Future<String?> betterlyricsLyrics(String body) async =>
+      local_sources.betterlyricsLyrics(body);
+
+  @override
+  Future<List<String>> youlyplusMirrors() async =>
+      local_sources.youlyplusMirrors;
+
+  @override
+  Future<CoreRequest?> youlyplusLyricsRequest(
+      String mirror, String title, String artist, int durationSec) async {
+    if (!local_sources.youlyplusMirrors.contains(mirror)) return null;
+    return local_sources.youlyplusLyricsRequest(mirror, title, artist, durationSec);
+  }
+
+  @override
+  Future<String?> youlyplusLyrics(String body) async =>
+      local_sources.youlyplusLyrics(body);
+
+  @override
+  Future<CoreRequest?> simpmusicSearchRequest(String query) async =>
+      local_sources.simpmusicSearchRequest(query);
+
+  @override
+  Future<List<SimpMusicHit>> simpmusicHits(String body) async =>
+      local_sources.simpmusicHits(body);
+
+  @override
+  Future<CoreRequest?> simpmusicLyricsRequest(String videoId) async =>
+      local_sources.simpmusicLyricsRequest(videoId);
+
+  @override
+  Future<String?> simpmusicLyrics(String body) async =>
+      local_sources.simpmusicLyrics(body);
+
+  @override
+  Future<CoreRequest?> paxsenixLyricsRequest(String title, String artist) async =>
+      local_sources.paxsenixLyricsRequest(title, artist);
+
+  @override
+  Future<String?> paxsenixLyrics(String body) async =>
+      local_sources.paxsenixLyrics(body);
+
+  @override
+  Future<List<PreloadStep>> preloadPlan(int durationMs, int positionMs) async {
+    if (durationMs == 0) {
+      return [PreloadStep(queueOffset: 1, atMs: positionMs)];
+    }
+    final lookaheads = const [(30000, 1), (12000, 2)];
+    return [
+      for (final (lookahead, offset) in lookaheads)
+        () {
+          final window = math.max(1000, math.min(durationMs ~/ 3, lookahead));
+          final at = durationMs - window;
+          return PreloadStep(
+            queueOffset: offset,
+            atMs: at <= positionMs ? positionMs : at,
+          );
+        }(),
+    ];
+  }
+
+  /// The fallback cannot decode audio files; the analysis of real files is the
+  /// native core's (Symphonia lives there).
+  @override
+  Future<AnalysisReport?> analyzeFile(String path) async => null;
+
+  @override
+  Future<List<EqBand>> parseAutoeq(String graphicEqLine) async =>
+      local_sources.parseAutoeqBands(graphicEqLine);
+
+  @override
+  Future<bool> remuxWebmToOgg(String path, String outPath, ExportTags tags) async => false;
+
+  @override
+  Future<bool> flacFromMp4(String path, String outPath) async => false;
+
+  @override
+  Future<bool> tagMp4(String path, String outPath, ExportTags tags) async => false;
 }

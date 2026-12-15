@@ -40,9 +40,14 @@ class _SearchScreenState extends State<SearchScreen> {
   final _focus = FocusNode();
   final _client = ProviderClient();
   Timer? _debounce;
+  Timer? _suggestionDebounce;
   List<Track>? _results;
   bool _loading = false;
   List<String> _recent = const [];
+
+  /// Search suggestions while typing (FEATURES.md, "Search suggestions"):
+  /// the InnerTube dropdown, offered as tappable chips.
+  List<String> _suggestions = const [];
 
   @override
   void initState() {
@@ -96,6 +101,7 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _suggestionDebounce?.cancel();
     _client.close();
     _field.dispose();
     _focus.dispose();
@@ -108,12 +114,22 @@ class _SearchScreenState extends State<SearchScreen> {
       setState(() {
         _results = null;
         _loading = false;
+        _suggestions = const [];
       });
       return;
     }
     setState(() => _loading = true);
     // 220ms: long enough not to search mid-word, short enough to feel instant.
     _debounce = Timer(const Duration(milliseconds: 220), () => _run(value));
+    // The suggestions follow their own, quicker debounce.
+    _suggestionDebounce?.cancel();
+    _suggestionDebounce = Timer(const Duration(milliseconds: 140), () async {
+      final query = value.trim();
+      final suggestions = await _client.suggestions(query);
+      // A reply for an older query must not overwrite a newer one.
+      if (!mounted || query != _field.text.trim()) return;
+      setState(() => _suggestions = suggestions.take(6).toList(growable: false));
+    });
   }
 
   Future<void> _run(String query) async {
@@ -172,6 +188,23 @@ class _SearchScreenState extends State<SearchScreen> {
                   focusNode: _focus,
                   onChanged: _onChanged,
                 ),
+                if (_suggestions.isNotEmpty) ...[
+                  const SizedBox(height: Space.x3),
+                  Wrap(
+                    spacing: Space.x2,
+                    runSpacing: Space.x2,
+                    children: [
+                      for (final suggestion in _suggestions)
+                        _SuggestionChip(
+                          suggestion: suggestion,
+                          onTap: () {
+                            _field.text = suggestion;
+                            _onChanged(suggestion);
+                          },
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -321,6 +354,40 @@ class _ResultSkeleton extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+
+/// One tappable search suggestion, as a chip.
+class _SuggestionChip extends StatelessWidget {
+  const _SuggestionChip({required this.suggestion, required this.onTap});
+
+  final String suggestion;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = SoraTheme.of(context);
+    final c = theme.colors;
+    return Semantics(
+      label: 'Search for $suggestion',
+      button: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.x3,
+            vertical: Space.x2,
+          ),
+          decoration: BoxDecoration(
+            color: c.surfaceRaised,
+            borderRadius: Radii.smAll,
+            border: Border.all(color: c.border),
+          ),
+          child: Text(suggestion, style: theme.type.sm),
+        ),
+      ),
     );
   }
 }

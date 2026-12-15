@@ -172,4 +172,152 @@ void main() {
       isEmpty,
     );
   });
+
+// ── the artist page: songs, albums, singles, similar ──────────────────────
+
+
+
+test('the artist search request carries no song filter', () {
+  final r = artistSearchRequest('Hana Oyama');
+  final body = jsonDecode(r.body!) as Map<String, Object?>;
+  expect(body['query'], 'Hana Oyama');
+  expect(body.containsKey('params'), isFalse,
+      reason: 'the filter would strip the artist row out');
+});
+
+test('browse by id carries the browse id and the WEB_REMIX client', () {
+  final r = browseRequest('UCHana');
+  expect(r.url, startsWith('https://music.youtube.com/youtubei/v1/browse'));
+  final body = jsonDecode(r.body!) as Map<String, Object?>;
+  expect(body['browseId'], 'UCHana');
+  final client = (body['context']! as Map)['client'] as Map;
+  expect(client['clientName'], 'WEB_REMIX');
+});
+
+test('the artist channel id comes out of a search body', () {
+  expect(parseArtistBrowseId(_artistSearch), 'UCHana');
+  expect(parseArtistBrowseId('not json'), isNull);
+  expect(parseArtistBrowseId('{}'), isNull);
+});
+
+test('the artist page parses into songs, albums, singles and similar', () {
+  final page = parseArtistPage(_artistPage);
+  // The Songs shelf only; the Videos shelf parses the same way but its
+  // title keeps it out.
+  expect(page.songs, hasLength(2));
+  expect(page.songs.first.id, 'innertube:song1');
+  expect(page.songs.first.title, 'Night Ferry');
+  expect(page.albums, hasLength(1));
+  expect(page.albums.single.id, 'MPREb_harbour');
+  expect(page.albums.single.title, 'Harbour Songs');
+  expect(page.albums.single.artist, 'Hana Oyama');
+  expect(page.albums.single.year, 2021);
+  expect(page.albums.single.provider, 'innertube');
+  expect(page.singles, hasLength(1));
+  expect(page.singles.single.title, 'Night Ferry');
+  expect(page.singles.single.year, 2023);
+  expect(page.similar, hasLength(1));
+  expect(page.similar.single.browseId, 'UCMera');
+  expect(page.similar.single.name, 'Mera Low');
+  expect(page.similar.single.subscribers, '1.2M subscribers');
+  expect(parseArtistPage('not json'), isEmpty);
+  expect(parseArtistPage('{}'), isEmpty);
+});
+
+  test('the canvas video is the smallest playable video format', () {
+    const body = '{"playabilityStatus": {"status": "OK"},'
+        ' "streamingData": {"adaptiveFormats": ['
+        '  {"itag": 251, "mimeType": "audio/webm", "bitrate": 160000, "url": "https://v/251"},'
+        '  {"itag": 137, "mimeType": "video/mp4", "width": 1920, "height": 1080, "url": "https://v/137"},'
+        '  {"itag": 134, "mimeType": "video/mp4", "width": 640, "height": 360, "url": "https://v/134"},'
+        '  {"itag": 160, "mimeType": "video/mp4", "width": 256, "height": 144, "url": "https://v/160"},'
+        '  {"itag": 136, "mimeType": "video/mp4", "width": 1280, "height": 720, "signatureCipher": "s=x"}'
+        ' ]}}';
+    expect(pickVideoUrl(body), 'https://v/160');
+    // Unplayable or cipher-only responses answer nothing; the art stays.
+    const refused = '{"playabilityStatus": {"status": "LOGIN_REQUIRED"}}';
+    expect(pickVideoUrl(refused), isNull);
+    const cipherOnly = '{"streamingData": {"adaptiveFormats": ['
+        '  {"itag": 136, "mimeType": "video/mp4", "signatureCipher": "s=x"}]}}';
+    expect(pickVideoUrl(cipherOnly), isNull);
+    expect(pickVideoUrl('not json'), isNull);
+  });
 }
+
+const _artistSearch = '''
+{"contents": {"tabbedSearchResultsRenderer": {"tabs": [{"tabRenderer": {"content": {"sectionListRenderer": {"contents": [
+  {"musicCardShelfRenderer": {"title": {"runs": [
+    {"text": "Hana Oyama", "navigationEndpoint": {"browseEndpoint": {
+      "browseId": "UCHana", "params": "x", "pageType": "MUSIC_PAGE_TYPE_ARTIST"}}}
+  ]}, "contents": []}}]}}}}]}}}
+''';
+const _artistPage = '''
+{"contents": {"singleColumnMusicWatchNextResults": {}}, "sectionListRenderer": {"contents": [
+  {"musicShelfRenderer": {
+    "title": {"runs": [{"text": "Songs"}]},
+    "contents": [
+      {"musicResponsiveListItemRenderer": {
+        "playlistItemData": {"videoId": "song1"},
+        "flexColumns": [
+          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Night Ferry"}]}}},
+          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Hana Oyama"}]}}}
+        ]
+      }},
+      {"musicResponsiveListItemRenderer": {
+        "playlistItemData": {"videoId": "song2"},
+        "flexColumns": [
+          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Quay Wall"}]}}},
+          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Hana Oyama"}]}}}
+        ]
+      }}
+    ]}},
+  {"musicShelfRenderer": {
+    "title": {"runs": [{"text": "Videos"}]},
+    "contents": [
+      {"musicResponsiveListItemRenderer": {
+        "playlistItemData": {"videoId": "video1"},
+        "flexColumns": [
+          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Live clip"}]}}},
+          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Hana Oyama"}]}}}
+        ]
+      }}
+    ]}},
+  {"musicCarouselShelfRenderer": {
+    "header": {"musicCarouselShelfBasicHeaderRenderer": {"title": {"runs": [{"text": "Albums"}]}}},
+    "contents": [
+      {"musicTwoRowItemRenderer": {
+        "title": {"runs": [{"text": "Harbour Songs"}]},
+        "subtitle": {"runs": [
+          {"text": "Album"}, {"text": " \u2022 "}, {"text": "Hana Oyama"},
+          {"text": " \u2022 "}, {"text": "2021"}
+        ]},
+        "navigationEndpoint": {"browseEndpoint": {
+          "browseId": "MPREb_harbour", "pageType": "MUSIC_PAGE_TYPE_ALBUM"}},
+        "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [{"url": "https://img/album"}]}}}
+      }}
+    ]}},
+  {"musicCarouselShelfRenderer": {
+    "header": {"musicCarouselShelfBasicHeaderRenderer": {"title": {"runs": [{"text": "Singles"}]}}},
+    "contents": [
+      {"musicTwoRowItemRenderer": {
+        "title": {"runs": [{"text": "Night Ferry"}]},
+        "subtitle": {"runs": [
+          {"text": "Single"}, {"text": " \u2022 "}, {"text": "Hana Oyama"},
+          {"text": " \u2022 "}, {"text": "2023"}
+        ]},
+        "navigationEndpoint": {"browseEndpoint": {
+          "browseId": "MPREb_ferry", "pageType": "MUSIC_PAGE_TYPE_ALBUM"}}
+      }}
+    ]}},
+  {"musicCarouselShelfRenderer": {
+    "header": {"musicCarouselShelfBasicHeaderRenderer": {"title": {"runs": [{"text": "Similar artists"}]}}},
+    "contents": [
+      {"musicTwoRowItemRenderer": {
+        "title": {"runs": [{"text": "Mera Low"}]},
+        "subtitle": {"runs": [{"text": "1.2M subscribers"}]},
+        "navigationEndpoint": {"browseEndpoint": {
+          "browseId": "UCMera", "pageType": "MUSIC_PAGE_TYPE_ARTIST"}}
+      }}
+    ]}}
+]}}
+''';

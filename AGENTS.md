@@ -28,6 +28,10 @@ sora is GPL-3.0-or-later and deliberately carries other people's work:
   Symbols 27 — iOS 27's own glyph set — as tree-shakable vectors, the iOS
   style's entire icon family (`lib/ui/icons.dart`). No font is bundled, so
   no glyph can render as a tofu box. Same rule: NOTICE stays accurate.
+- **Instrument Serif, Geist, Geist Mono** (all SIL OFL 1.1, from Google
+  Fonts' repositories): the committed faces under `assets/fonts/` — the
+  design's own pairing (`lib/design/theme.dart`) and the font setting's
+  choices. Redistributed under OFL-1.1; NOTICE lists them. Same rule.
 - **sora-private** (GPL-3.0, itself a Mochy Music fork): the feature inventory
   FEATURES.md ports from, and the sign-in-with-Google flow
   (`lib/net/ytm_auth.dart`, `lib/screens/ytm_signin_screen.dart`) follows.

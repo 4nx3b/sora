@@ -535,6 +535,61 @@ CoreRequest playlistRequest(String playlistId, InnerTubeAuth auth) =>
       auth: auth,
     );
 
+/// The Explore chips: `browse` with the moods-and-genres browse id
+/// (FEATURES.md, "Explore / Browse / genre pages"), taking the chosen
+/// chip's own params for its shelf.
+CoreRequest exploreRequest({String params = '', InnerTubeAuth? auth}) =>
+    innerTubeRequest(
+      InnerTubeClient.webRemix,
+      'browse',
+      {
+        'browseId': 'FEmusic_moods_and_genres',
+        if (params.isNotEmpty) 'params': params,
+      },
+      auth: auth,
+    );
+
+/// One Explore chip: its title and the params that browse its shelf.
+class ExploreChip {
+  const ExploreChip({required this.title, required this.params});
+
+  final String title;
+  final String params;
+}
+
+/// The chips in a moods-and-genres response: every `chipCloudChipRenderer`
+/// whose browse endpoint carries params.
+List<ExploreChip> parseExploreChips(String body) {
+  final root = _decode(body);
+  final out = <ExploreChip>[];
+  void walk(Object? v) {
+    if (v is Map<String, Object?>) {
+      final chip = v['chipCloudChipRenderer'];
+      if (chip is Map<String, Object?>) {
+        final title = _runsText(chip['title']);
+        final params = _at(chip, [
+          'navigationEndpoint',
+          'browseEndpoint',
+          'params',
+        ]);
+        if (title.trim().isNotEmpty && params is String && params.isNotEmpty) {
+          out.add(ExploreChip(title: title, params: params));
+        }
+      }
+      for (final child in v.values) {
+        walk(child);
+      }
+    } else if (v is List<Object?>) {
+      for (final child in v) {
+        walk(child);
+      }
+    }
+  }
+
+  walk(root);
+  return out;
+}
+
 /// The account's own name, for the signed-in row in settings.
 CoreRequest accountNameRequest(InnerTubeAuth auth) => innerTubeRequest(
       InnerTubeClient.webRemix,
@@ -705,4 +760,293 @@ String parseAccountName(String body) {
 
   walk(root);
   return runs.isEmpty ? '' : runs.join();
+}
+
+// ── the artist page: songs, albums, singles, similar ───────────────────────
+
+/// An artist's page from InnerTube (FEATURES.md, "Artist songs / albums /
+/// similar subpages"): their top songs, the album and single carousels, and
+/// the similar-artist tiles.
+class ArtistPage {
+  const ArtistPage({
+    required this.songs,
+    required this.albums,
+    required this.singles,
+    required this.similar,
+  });
+
+  final List<Track> songs;
+  final List<Album> albums;
+  final List<Album> singles;
+  final List<SimilarArtist> similar;
+
+  static const empty = ArtistPage(
+    songs: [],
+    albums: [],
+    singles: [],
+    similar: [],
+  );
+
+  bool get isEmpty =>
+      songs.isEmpty && albums.isEmpty && singles.isEmpty && similar.isEmpty;
+}
+
+/// One similar-artist tile: the channel id to browse next, the name, and the
+/// subscriber line under it.
+class SimilarArtist {
+  const SimilarArtist({
+    required this.browseId,
+    required this.name,
+    required this.subscribers,
+    this.artworkUrl,
+  });
+
+  final String browseId;
+  final String name;
+  final String subscribers;
+  final String? artworkUrl;
+}
+
+/// An unfiltered search: the artist's own page link rides in the top result,
+/// which the song filter would strip out.
+CoreRequest artistSearchRequest(String name) =>
+    innerTubeRequest(InnerTubeClient.webRemix, 'search', {'query': name});
+
+/// A channel or catalogue page by its browse id (an artist's channel, an
+/// album's MPREb page).
+CoreRequest browseRequest(String browseId, {InnerTubeAuth? auth}) =>
+    innerTubeRequest(
+      InnerTubeClient.webRemix,
+      'browse',
+      {'browseId': browseId},
+      auth: auth,
+    );
+
+/// The artist page itself, by their channel id.
+CoreRequest artistBrowseRequest(String browseId, {InnerTubeAuth? auth}) =>
+    browseRequest(browseId, auth: auth);
+
+/// The artist's channel id out of a search response for their name: the
+/// first artist-page link in the results. Null when there is none, in which
+/// case the caller keeps the catalogue-only page.
+String? parseArtistBrowseId(String body) {
+  final root = _decode(body);
+  if (root is! Map<String, Object?>) return null;
+  String? found;
+
+  void walk(Object? v) {
+    if (found != null) return;
+    if (v is Map<String, Object?>) {
+      final endpoint = _at(v, ['browseEndpoint']);
+      if (endpoint is Map<String, Object?>) {
+        final pageType = endpoint['pageType'];
+        final id = endpoint['browseId'];
+        if (pageType == 'MUSIC_PAGE_TYPE_ARTIST' &&
+            id is String &&
+            id.startsWith('UC')) {
+          found = id;
+          return;
+        }
+      }
+      for (final child in v.values) {
+        if (found != null) return;
+        walk(child);
+      }
+    } else if (v is List<Object?>) {
+      for (final child in v) {
+        if (found != null) return;
+        walk(child);
+      }
+    }
+  }
+
+  walk(root);
+  return found;
+}
+
+/// The artist page out of a `browse` response: the top-songs shelf, the
+/// album and single carousels, the similar-artist tiles. Every kind is found
+/// by its own renderer and the navigation's page type, not by shelf order, so
+/// a layout reshuffle costs nothing; what cannot be played or browsed is
+/// skipped rather than shown dead.
+ArtistPage parseArtistPage(String body) {
+  final root = _decode(body);
+  if (root is! Map<String, Object?>) return ArtistPage.empty;
+
+  final songs = <Track>[];
+  final songIds = <String>{};
+  final albums = <Album>[];
+  final albumIds = <String>{};
+  final singles = <Album>[];
+  final similar = <SimilarArtist>[];
+  final artistIds = <String>{};
+
+  // The songs: one musicShelfRenderer's rows, playable only. The Videos
+  // shelf parses the same way, so the shelf's own title says which is which.
+  void collectSongs(Object? shelf, String title) {
+    if (!title.contains('song')) return;
+    final contents = _at(shelf, ['contents']);
+    if (contents is! List<Object?>) return;
+    for (final row in contents) {
+      final r = row is Map<String, Object?>
+          ? row['musicResponsiveListItemRenderer']
+          : null;
+      if (r is! Map<String, Object?>) continue;
+      final track = _trackFromRenderer(r);
+      if (track != null && songIds.add(track.id)) songs.add(track);
+    }
+  }
+
+  // One tile out of a musicTwoRowItemRenderer: an album, a single or a
+  // similar artist, by where its navigation points.
+  void tile(Object? two, String shelfTitle) {
+    if (two is! Map<String, Object?>) return;
+    final pageType = _at(two, ['navigationEndpoint', 'browseEndpoint', 'pageType']);
+    final browseId =
+        _at(two, ['navigationEndpoint', 'browseEndpoint', 'browseId']);
+    if (browseId is! String || browseId.isEmpty) return;
+    final title = _runsText(two['title']).trim();
+
+    if (pageType == 'MUSIC_PAGE_TYPE_ARTIST') {
+      if (title.isEmpty || !artistIds.add(browseId)) return;
+      similar.add(SimilarArtist(
+        browseId: browseId,
+        name: title,
+        subscribers: _runsText(two['subtitle']).trim(),
+        artworkUrl: _firstThumbUrl(
+          _at(two, ['thumbnail', 'musicThumbnailRenderer', 'thumbnail']),
+        ),
+      ));
+      return;
+    }
+
+    if (pageType == 'MUSIC_PAGE_TYPE_ALBUM' && title.isNotEmpty) {
+      if (!albumIds.add(browseId)) return;
+      final parts = _runsText(two['subtitle'])
+          .split('\u2022')
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
+      // The subtitle is "Album • Artist • 2021"; the kind, the artist and a
+      // four-digit year, whichever of them are there.
+      String? artist;
+      int? year;
+      for (final part in parts) {
+        if (_isYear(part)) {
+          year = int.parse(part);
+        } else if (part.toLowerCase() != 'album' &&
+            part.toLowerCase() != 'single' &&
+            part.toLowerCase() != 'ep') {
+          artist = artist ?? part;
+        }
+      }
+      final album = Album(
+        id: browseId,
+        title: title,
+        artist: artist ?? '',
+        trackCount: 0,
+        provider: 'innertube',
+        year: year,
+        artworkUrl: _firstThumbUrl(
+          _at(two, ['thumbnail', 'musicThumbnailRenderer', 'thumbnail']),
+        ),
+      );
+      if (shelfTitle.contains('single')) {
+        singles.add(album);
+      } else {
+        albums.add(album);
+      }
+    }
+  }
+
+  // Walk everything: the songs shelves as they are, the carousels with their
+  // header title (it says Singles, so the tile lands in the right list).
+  void walk(Object? v, String shelfTitle) {
+    if (v is Map<String, Object?>) {
+      final shelf = v['musicShelfRenderer'];
+      if (shelf is Map<String, Object?>) {
+        collectSongs(
+          shelf,
+          _runsText(_at(shelf, ['title'])).toLowerCase(),
+        );
+      }
+      final carousel = v['musicCarouselShelfRenderer'];
+      if (carousel is Map<String, Object?>) {
+        final title = _runsText(_at(carousel, [
+          'header',
+          'musicCarouselShelfBasicHeaderRenderer',
+          'title',
+        ])).toLowerCase();
+        void tiles(Object? t) {
+          if (t is Map<String, Object?>) {
+            final two = t['musicTwoRowItemRenderer'];
+            if (two is Map<String, Object?>) {
+              tile(two, title.isEmpty ? shelfTitle : title);
+            } else {
+              for (final child in t.values) {
+                tiles(child);
+              }
+            }
+          } else if (t is List<Object?>) {
+            for (final child in t) {
+              tiles(child);
+            }
+          }
+        }
+
+        tiles(carousel['contents']);
+      }
+      for (final child in v.values) {
+        walk(child, shelfTitle);
+      }
+    } else if (v is List<Object?>) {
+      for (final child in v) {
+        walk(child, shelfTitle);
+      }
+    }
+  }
+
+  walk(root, '');
+  return ArtistPage(songs: songs, albums: albums, singles: singles, similar: similar);
+}
+
+/// A four-digit year, 1900-2099, as the album subtitle carries it.
+bool _isYear(String s) {
+  if (s.length != 4 || int.tryParse(s) == null) return false;
+  return s.startsWith('19') || s.startsWith('20');
+}
+
+// ── the canvas background: a real video stream ─────────────────────────────
+
+/// The canvas background's URL out of a `player` response: the smallest
+/// video format the response offers with a direct URL — a canvas-sized loop,
+/// the cheapest thing every device decodes. Null when the response is not
+/// playable or carries only signed (cipher) URLs; the drawn art stays.
+String? pickVideoUrl(String body) {
+  final root = _decode(body);
+  if (root is! Map<String, Object?>) return null;
+  final status = _at(root, ['playabilityStatus', 'status']);
+  if (status is String && status != 'OK') return null;
+  final formats = _at(root, ['streamingData', 'adaptiveFormats']);
+  if (formats is! List<Object?>) return null;
+
+  String? best;
+  var bestArea = 1 << 30;
+  for (final f in formats) {
+    if (f is! Map<String, Object?>) continue;
+    final mime = f['mimeType'];
+    if (mime is! String || !mime.startsWith('video/')) continue;
+    final url = f['url'];
+    if (url is! String || url.isEmpty) continue;
+    final width = f['width'];
+    final height = f['height'];
+    final area = width is int && height is int ? width * height : 0;
+    // An unlabelled size sorts last; among the labelled ones, the smallest.
+    final score = area > 0 ? area : 1 << 29;
+    if (score < bestArea) {
+      bestArea = score;
+      best = url;
+    }
+  }
+  return best;
 }

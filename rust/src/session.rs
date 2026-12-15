@@ -335,7 +335,10 @@ mod tests {
             h.record(t(&format!("t{i}"), 1), i * 100_000);
         }
         assert_eq!(h.len(), HISTORY_CAPACITY);
-        assert_eq!(h.recent(1)[0].track.id, format!("t{}", HISTORY_CAPACITY + 49));
+        assert_eq!(
+            h.recent(1)[0].track.id,
+            format!("t{}", HISTORY_CAPACITY + 49)
+        );
     }
 
     #[test]
@@ -437,9 +440,15 @@ mod tests {
         assert!(Session::from_json("not json").is_none());
         let mut v: serde_json::Value = serde_json::from_str(&session().to_json()).unwrap();
         v["version"] = serde_json::json!(SESSION_VERSION + 1);
-        assert!(Session::from_json(&v.to_string()).is_none(), "other version");
+        assert!(
+            Session::from_json(&v.to_string()).is_none(),
+            "other version"
+        );
         let mut v: serde_json::Value = serde_json::from_str(&session().to_json()).unwrap();
         v["queue"]["index"] = serde_json::json!(99);
-        assert!(Session::from_json(&v.to_string()).is_none(), "index past the end");
+        assert!(
+            Session::from_json(&v.to_string()).is_none(),
+            "index past the end"
+        );
     }
 }
