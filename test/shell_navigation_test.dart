@@ -9,6 +9,9 @@
 /// Everything runs with reduced motion on: `Rise` then takes its end state
 /// immediately instead of arming a staggered entrance timer, and the widget
 /// tester fails any test that finishes with a timer still pending.
+///
+/// `homeFeed` is off: the home screen's YouTube Music fetch would leave a
+/// network request pending past the end of a test.
 library;
 
 import 'package:flutter/widgets.dart';
@@ -21,7 +24,7 @@ import 'package:sora/state/settings_state.dart';
 Widget _app({PlayerController? player, SettingsController? settings}) =>
     MediaQuery(
       data: const MediaQueryData(disableAnimations: true),
-      child: SoraApp(player: player, settings: settings),
+      child: SoraApp(player: player, settings: settings, homeFeed: false),
     );
 
 Future<void> _open(WidgetTester tester, {PlayerController? player, SettingsController? settings}) async {
@@ -90,16 +93,16 @@ void main() {
     expect(find.text('Sources'), findsWidgets);
   });
 
-  testWidgets('the night theme can be switched on from settings',
+  testWidgets('dark mode can be switched on from settings',
       (tester) async {
     final settings = SettingsController();
     addTearDown(settings.dispose);
 
     await _open(tester, settings: settings);
     await _tapLabel(tester, 'Settings');
-    await _tapLabel(tester, 'Night edition');
+    await _tapLabel(tester, 'Dark mode');
 
-    expect(settings.mode.name, 'night');
+    expect(settings.dark, isTrue);
     expect(tester.takeException(), isNull);
   });
 

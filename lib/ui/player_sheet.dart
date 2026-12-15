@@ -3,10 +3,14 @@
 /// One drag controller drives the whole transition (sheet offset, scrim,
 /// artwork size and the pill's fade), so there is a single clock to scrub and
 /// a single end state under reduced motion. The artwork is the shared element:
-/// it grows from the pill into the sheet rather than cross-fading.
+/// it grows from the pill into the sheet rather than cross-fading. Opening
+/// settles on Mornye's standard spring; closing lands with the weight of its
+/// landing spring, a few points past the resting place and back (GPL-3.0,
+/// see NOTICE). In the iOS style the surfaces themselves are Liquid Glass
+/// (FrostPane defers to lib/design/ios_glass.dart when that style is up).
 library;
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/widgets.dart' hide RepeatMode;
 
 import '../bridge/models.dart';
 import '../data/sample_catalogue.dart';
@@ -54,19 +58,21 @@ class _PlayerSheetState extends State<PlayerSheet>
   }
 
   void _open() {
-    if (SoraTheme.of(context).reducedMotion) {
-      _expand.value = 1;
-    } else {
-      _expand.animateTo(1, curve: Motion.ease);
-    }
+    springTo(
+      _expand,
+      1,
+      spec: SoraSprings.standard,
+      reducedMotion: SoraTheme.of(context).reducedMotion,
+    );
   }
 
   void _close() {
-    if (SoraTheme.of(context).reducedMotion) {
-      _expand.value = 0;
-    } else {
-      _expand.animateBack(0, curve: Motion.ease);
-    }
+    springTo(
+      _expand,
+      0,
+      spec: SoraSprings.landing,
+      reducedMotion: SoraTheme.of(context).reducedMotion,
+    );
   }
 
   @override
@@ -118,8 +124,16 @@ class _PlayerSheetState extends State<PlayerSheet>
                         controller: widget.controller,
                         t: (t - 0.5) * 2,
                         showLyrics: _showLyrics,
-                        onToggleLyrics: () =>
-                            setState(() => _showLyrics = !_showLyrics),
+                        onToggleLyrics: () {
+                          setState(() => _showLyrics = !_showLyrics);
+                          // Opening the pane with nothing to show: look the
+                          // current track up on LRCLIB once.
+                          if (_showLyrics &&
+                              widget.controller.lyrics.isEmpty &&
+                              widget.controller.current != null) {
+                            widget.controller.refreshLyrics();
+                          }
+                        },
                         onClose: _close,
                       ),
               ),
@@ -152,70 +166,86 @@ class _MiniPill extends StatelessWidget {
     final track = snapshot.current!;
     final gutter = Space.gutter(MediaQuery.sizeOf(context).width);
 
-    return Opacity(
-      opacity: opacity.clamp(0.0, 1.0),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(gutter, 0, gutter, Space.x2),
-        child: FrostPane(
-          tier: FrostTier.header,
-          borderRadius: Radii.lgAll,
-          child: Semantics(
-            button: true,
-            label: 'Open player: ${track.title} by ${track.artist}',
-            child: Pressable(
-              onTap: onOpen,
-              child: Padding(
-                padding: const EdgeInsets.all(Space.x2),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 40,
-                      child: KeyArt(
-                        seed: artSeed(track.id),
-                        title: track.title,
-                        aspectRatio: 1,
-                        borderRadius: Radii.smAll,
-                      ),
+    // The pill's fade on open/collapse. Glass must not sit under an Opacity —
+    // liquidum's glass has to paint into the root layer to read what is
+    // behind it — so in the iOS style the pill shows and hides instead of
+    // fading (liquidum's own `visible` morph is for glass the app creates on
+    // the fly; the pill is a standing surface, and the sheet rising over it
+    // carries the transition).
+    final shown = opacity.clamp(0.0, 1.0) > 0.02;
+
+    final pill = Padding(
+      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, Space.x2),
+      child: FrostPane(
+        tier: FrostTier.header,
+        borderRadius: Radii.lgAll,
+        child: Semantics(
+          button: true,
+          label: 'Open player: ${track.title} by ${track.artist}',
+          child: Pressable(
+            onTap: onOpen,
+            child: Padding(
+              padding: const EdgeInsets.all(Space.x2),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 40,
+                    child: KeyArt(
+                      seed: artSeed(track.id),
+                      title: track.title,
+                      aspectRatio: 1,
+                      borderRadius: Radii.smAll,
                     ),
-                    const SizedBox(width: Space.x3),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            track.title,
-                            style: theme.type.sm
-                                .copyWith(fontWeight: FontWeight.w500),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            track.artist,
-                            style: theme.type.xs.copyWith(color: c.text3),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
+                  ),
+                  const SizedBox(width: Space.x3),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          track.title,
+                          style: theme.type.sm
+                              .copyWith(fontWeight: FontWeight.w500),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          track.artist,
+                          style: theme.type.xs.copyWith(color: c.text3),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: Space.x2),
-                    _TransportButton(
-                      icon: snapshot.playing
-                          ? SoraIcons.pause
-                          : SoraIcons.play,
-                      label: snapshot.playing ? 'Pause' : 'Play',
-                      onPressed: controller.togglePlay,
-                      size: 44,
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: Space.x2),
+                  _TransportButton(
+                    icon: snapshot.playing
+                        ? SoraIcons.pause
+                        : SoraIcons.play,
+                    label: snapshot.playing ? 'Pause' : 'Play',
+                    onPressed: controller.togglePlay,
+                    size: 44,
+                  ),
+                ],
               ),
             ),
           ),
         ),
       ),
     );
+
+    if (theme.isIos) {
+      return Visibility(
+        visible: shown,
+        maintainState: true,
+        maintainAnimation: true,
+        maintainSize: true,
+        child: pill,
+      );
+    }
+    return Opacity(opacity: shown ? opacity : 0.0, child: pill);
   }
 }
 

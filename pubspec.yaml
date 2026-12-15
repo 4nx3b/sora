@@ -1,12 +1,14 @@
 name: sora
 description: A music player. Flutter for interface and motion, Rust for the heavy work.
 publish_to: "none"
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
-  # Color.withValues and Color.r/g/b arrived in Flutter 3.27 (Dart 3.6).
-  sdk: ">=3.6.0 <4.0.0"
-  flutter: ">=3.27.0"
+  # Color.withValues and Color.r/g/b arrived in Flutter 3.27 (Dart 3.6);
+  # liquidum (the iOS style's glass) needs Flutter 3.47 with Impeller, which
+  # ships Dart 3.13+, so the floor sits there.
+  sdk: ">=3.13.0 <4.0.0"
+  flutter: ">=3.47.0"
 
 dependencies:
   flutter:
@@ -20,10 +22,32 @@ dependencies:
   path_provider: ^2.1.4
   # Sends the requests Rust builds (rust/src/api.rs network section).
   http: ^1.2.2
+  # Unzips Mornye `.mornye-ext` extension packages (repositories, above) so a
+  # registry entry can be installed. Same reader Mornye's Flutter side uses.
+  archive: ^4.6.0
   # Audio output and the OS media session. The decode/stream planning is Rust's;
   # this is the platform sink and the notification/lockscreen controls.
   just_audio: ^0.9.40
   audio_service: ^0.18.15
+  # The iOS style (Settings > Appearance > iOS): Apple's Liquid Glass as a
+  # material — bars, buttons, controls, sheets, alerts and popovers (pub.dev/
+  # packages/liquidum). Replaces the earlier hand-drawn liquid glass port.
+  liquidum: ^1.1.0
+  # Google sign-in for the YouTube Music account: the accounts.google.com
+  # page in a WebView, whose cookies then authorise InnerTube requests
+  # (lib/net/ytm_auth.dart), the way sora-private signs in.
+  webview_flutter: ^4.14.1
+  # Extensions > Install from file: picks a downloaded `.mornye-ext`/`.sflx`
+  # package from the device. No other file access in the app.
+  file_picker: ^13.6.3
+  # SAPISIDHASH for the YouTube Music session's InnerTube authorization
+  # header (lib/net/ytm_auth.dart) — the SHA-1 the header is named after.
+  crypto: ^3.0.6
+  # The iOS style's icons: SF Symbols 27 — iOS 27's own set — as
+  # tree-shakable vector icons (pub.dev/packages/flutter_sficon). The glyphs
+  # draw on every platform without an icon font, so nothing can end up as a
+  # tofu box the way a missing Cupertino font would (lib/ui/icons.dart).
+  flutter_sficon: ^2.0.0
 
 dev_dependencies:
   flutter_test:

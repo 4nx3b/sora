@@ -2,10 +2,13 @@
 ///
 /// Rows, switches and segmented choices, all built from the design tokens so
 /// they match the rest of the app rather than looking like a form. Every one
-/// has a visible label, a 44px minimum target and a focus-visible ring.
+/// has a visible label, a 44px minimum target and a focus-visible ring. In the
+/// iOS style each control is UIKit's own instead — GlassSwitch,
+/// GlassSegmentedControl — exactly as liquidum draws them.
 library;
 
 import 'package:flutter/widgets.dart';
+import 'package:liquidum/liquidum.dart';
 
 import '../design/motion.dart';
 
@@ -134,6 +137,15 @@ class SoraSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = SoraTheme.of(context);
+
+    // UIKit's switch, whose thumb lifts into a liquid lens.
+    if (theme.isIos) {
+      return GlassSwitch(
+        value: value,
+        onChanged: (v) => onChanged(v),
+        activeColor: theme.colors.accent,
+      );
+    }
     final c = theme.colors;
 
     return Semantics(
@@ -204,7 +216,7 @@ class SoraSwitch extends StatelessWidget {
 }
 
 /// A small set of mutually exclusive choices (audio quality, sort order).
-class SegmentedChoice<T> extends StatelessWidget {
+class SegmentedChoice<T extends Object> extends StatelessWidget {
   const SegmentedChoice({
     super.key,
     required this.value,
@@ -221,6 +233,18 @@ class SegmentedChoice<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = SoraTheme.of(context);
+
+    // UIKit's segmented control, whose glass selection slides across.
+    if (theme.isIos) {
+      return GlassSegmentedControl<T>(
+        children: {
+          for (final (option, label) in options) option: Text(label),
+        },
+        groupValue: value,
+        onValueChanged: onChanged,
+        tint: theme.colors.accent,
+      );
+    }
     final c = theme.colors;
 
     return Semantics(
@@ -328,6 +352,55 @@ class SettingGroup extends StatelessWidget {
     final theme = SoraTheme.of(context);
     final c = theme.colors;
 
+    // In the iOS style the group is the old settings layout's glass card,
+    // drawn as it looked but not as it cost: no backdrop glass under the
+    // list (a frosted panel per group re-blurred the whole settings page on
+    // every scroll frame, and behind a settings list the blur was not
+    // visible anyway) — instead the card is opaque, carrying the Liquid
+    // Glass look itself: the style's own corners (the corner-radius setting
+    // still shapes it) and, when the glow is on, the luminous rim and soft
+    // outer light that glass casts. Glow off is the plain flat card.
+    Widget Function(Widget) frame = (Widget body) => DecoratedBox(
+          decoration: BoxDecoration(
+            color: c.surfaceRaised,
+            borderRadius: Radii.lgAll,
+            border: Border.all(color: c.border),
+          ),
+          child: body,
+        );
+    if (theme.isIos) {
+      final radius =
+          (Radii.lg.x * theme.glassRadiusScale).clamp(0.0, 36.0);
+      frame = (Widget body) => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.x2),
+            child: DecoratedBox(
+              // The glow, when up: a soft light the card casts outward —
+              // light in the light theme, the moonlit edge in the dark —
+              // plus the hairline rim that lights the glass's own edge.
+              decoration: BoxDecoration(
+                color: c.surfaceRaised,
+                borderRadius: BorderRadius.circular(radius),
+                border: Border.all(
+                  color: theme.glassGlow
+                      ? c.text.withValues(alpha: theme.dark ? 0.22 : 0.14)
+                      : c.border,
+                ),
+                boxShadow: theme.glassGlow
+                    ? [
+                        BoxShadow(
+                          color: c.text.withValues(alpha: theme.dark ? 0.18 : 0.10),
+                          blurRadius: 18,
+                          spreadRadius: 0.5,
+                          offset: const Offset(0, 4),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: body,
+            ),
+          );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -338,13 +411,8 @@ class SettingGroup extends StatelessWidget {
             style: theme.type.kicker.copyWith(color: c.text3),
           ),
         ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: c.surfaceRaised,
-            borderRadius: Radii.lgAll,
-            border: Border.all(color: c.border),
-          ),
-          child: Column(
+        frame(
+          Column(
             children: [
               for (var i = 0; i < children.length; i++) ...[
                 if (i > 0)

@@ -7,9 +7,13 @@
 library;
 
 import 'package:flutter/widgets.dart';
+import 'package:liquidum/liquidum.dart' show GlassBackdrop, GlassSlider;
 
 import '../app.dart' show kBottomInset;
 import '../bridge/models.dart';
+import '../data/sample_catalogue.dart' as catalogue;
+import '../design/ios_glass.dart' show IosGlassPanel;
+import '../design/motion.dart' show Pressable;
 import '../design/theme.dart';
 import '../design/tokens.dart';
 import '../state/player_state.dart';
@@ -17,9 +21,11 @@ import '../state/settings_state.dart';
 import '../ui/controls.dart';
 import '../ui/icons.dart';
 import '../ui/icons_extra.dart';
+import '../ui/key_art.dart';
 import 'extensions_screen.dart';
 import 'queue_screen.dart';
 import 'session_screens.dart';
+import 'ytm_account_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.settings, required this.player});
@@ -57,38 +63,36 @@ class SettingsScreen extends StatelessWidget {
             children: [
               const SettingRow(
                 label: 'Style',
-                description: 'Paper, the night edition, or Cymatic: slate and sand, '
-                    'drawn like sound settling on a plate.',
+                description: 'Paper, the drafting-paper edition — or iOS, '
+                    'the Liquid Glass of iOS 26 as every bar, sheet, control '
+                    'and icon, exactly as UIKit draws them.',
               ),
               Padding(
                 padding: const EdgeInsets.only(bottom: Space.x3),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: SegmentedChoice<ThemeMode>(
-                    value: settings.mode,
-                    options: const [
-                      (ThemeMode.light, 'Paper'),
-                      (ThemeMode.night, 'Night'),
-                      (ThemeMode.cymatic, 'Cymatic'),
-                    ],
-                    onChanged: settings.setMode,
-                    semanticLabel: 'Style',
-                  ),
+                child: SegmentedChoice<ThemeMode>(
+                  value: settings.style,
+                  options: const [
+                    (ThemeMode.paper, 'Paper'),
+                    (ThemeMode.ios, 'iOS'),
+                  ],
+                  onChanged: settings.setStyle,
+                  semanticLabel: 'Style',
                 ),
               ),
               SettingRow(
                 icon: SoraIcons.theme,
-                label: 'Night edition',
-                description: 'The dark half of the same palette.',
+                label: 'Dark mode',
+                description: 'The dark face of whichever style is up.',
                 trailing: SoraSwitch(
-                  value: settings.mode == ThemeMode.night,
-                  onChanged: (_) => settings.toggleTheme(),
-                  semanticLabel: 'Night edition',
+                  value: settings.dark,
+                  onChanged: (_) => settings.toggleDark(),
+                  semanticLabel: 'Dark mode',
                 ),
               ),
               SettingRow(
                 label: 'Frosted glass',
-                description: 'Blurred nav, player and sheets. Off is cheaper to draw.',
+                description: 'Paper style: blurred nav, player and sheets. '
+                    'Off is cheaper to draw. The iOS style is always glass.',
                 trailing: SoraSwitch(
                   value: settings.frostedGlass,
                   onChanged: settings.setFrostedGlass,
@@ -107,6 +111,59 @@ class SettingsScreen extends StatelessWidget {
             ],
           ),
           const SizedBox(height: Space.x6),
+
+          // The iOS style's own tuning, with a live preview of the glass as
+          // each change lands — the way Mornye's appearance page renders its
+          // glass settings. Only offered when the style is up: in Paper there
+          // is no glass to tune.
+          if (settings.style == ThemeMode.ios) ...[
+            SettingGroup(
+              title: 'Liquid glass',
+              note: 'The preview shows the glass as your changes land on it.',
+              children: [
+                const GlassPreviewCard(),
+                const SettingRow(
+                  label: 'Tint',
+                  description: "The colour the glass carries. Default is "
+                      "UIKit's own untinted glass.",
+                ),
+                _TintPicker(
+                  selected: settings.glassTintColor,
+                  controller: settings,
+                ),
+                _GlassTuneRow(
+                  label: 'Tint strength',
+                  description: 'How strongly the tint is laid on the glass.',
+                  value: settings.glassTintStrength,
+                  valueLabel:
+                      '${(settings.glassTintStrength * 100).round()}%',
+                  onChanged: settings.setGlassTintStrength,
+                ),
+                _GlassTuneRow(
+                  label: 'Corner radius',
+                  description: 'How round the glass panels are, as a multiple '
+                      'of the radius each surface was drawn with.',
+                  value:
+                      (settings.glassRadiusScale - 0.5) / 1.25,
+                  valueLabel:
+                      '\u00d7${settings.glassRadiusScale.toStringAsFixed(2)}',
+                  onChanged: (v) =>
+                      settings.setGlassRadiusScale(0.5 + v * 1.25),
+                ),
+                SettingRow(
+                  label: 'Glow',
+                  description: 'The luminous rim and soft light the settings '
+                      'cards cast. Off is the plain flat card.',
+                  trailing: SoraSwitch(
+                    value: settings.glassGlow,
+                    onChanged: settings.setGlassGlow,
+                    semanticLabel: 'Glow',
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: Space.x6),
+          ],
 
           SettingGroup(
             title: 'Playback',
@@ -205,6 +262,15 @@ class SettingsScreen extends StatelessWidget {
                 description: 'Install and manage Mornye plugins.',
                 onTap: () => Navigator.of(context).push(
                   _route((_) => const ExtensionsScreen()),
+                ),
+              ),
+              SettingRow(
+                icon: SoraIconsExtra.heart,
+                label: 'YouTube Music account',
+                description: 'Sign in with Google for your history, liked '
+                    'songs and playlists — and streams that actually play.',
+                onTap: () => Navigator.of(context).push(
+                  _route((_) => YtmAccountScreen(player: player)),
                 ),
               ),
             ],
@@ -418,7 +484,7 @@ class AboutScreen extends StatelessWidget {
               SettingRow(
                 label: 'Version',
                 trailing: Text(
-                  '0.1.0',
+                  '0.2.0',
                   style: theme.type.mono.copyWith(color: c.text2),
                 ),
               ),
@@ -461,6 +527,300 @@ class _Page extends StatelessWidget {
           SizedBox(height: MediaQuery.paddingOf(context).top),
           PageHeader(title: title),
           Expanded(child: child),
+        ],
+      ),
+    );
+  }
+}
+
+// ── the Liquid Glass tuning section (shown only in the iOS style) ──
+
+/// A live preview of the style's glass, exactly as the app draws it: a
+/// dense, colourful backdrop — album-cover colours, dense because light
+/// glass over pale colours reads as grey — with the featured release's own
+/// mini player and a row of the style's transport glass floating over it.
+/// Both pieces are the app's real surfaces (`IosGlassPanel`), so the tint,
+/// tint strength and corner scale land on the preview as they land on the
+/// app: nothing is redrawn by hand, and nothing here is interactive.
+///
+/// This is the preview pattern of Mornye's appearance page (GPL-3.0, see
+/// NOTICE): a card that renders the app's own components over a sample
+/// backdrop, shrunk, rather than a mock-up.
+class GlassPreviewCard extends StatelessWidget {
+  const GlassPreviewCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = SoraTheme.of(context);
+    final c = theme.colors;
+    const track = catalogue.featured;
+
+    return ExcludeSemantics(
+      child: IgnorePointer(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+              Space.x3, Space.x3, Space.x3, Space.x2),
+          child: ClipRRect(
+            borderRadius: Radii.xlAll,
+            child: SizedBox(
+              height: 188,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // The sample backdrop: the colours a cover would put under
+                  // the glass. Over it — not under the settings page — so the
+                  // glass reads this, as UIKit's glass reads what it floats
+                  // over.
+                  GlassBackdrop(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            // The style's own blue, and a harbour pair dense
+                            // enough that light glass reads as glass.
+                            c.accent.withValues(alpha: 1),
+                            const Color(0xFF277F94),
+                            const Color(0xFFC69756),
+                          ],
+                        ),
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(Space.x4),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        // The mini player, as it sits at the bottom of the app.
+                        IosGlassPanel(
+                          radius: Radii.lg.x,
+                          padding: const EdgeInsets.all(Space.x2),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 40,
+                                child: KeyArt(
+                                  seed: catalogue.artSeed(track.id),
+                                  title: track.title,
+                                  aspectRatio: 1,
+                                  borderRadius: Radii.smAll,
+                                ),
+                              ),
+                              const SizedBox(width: Space.x3),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      track.title,
+                                      style: theme.type.sm.copyWith(
+                                          fontWeight: FontWeight.w500),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    Text(
+                                      track.artist,
+                                      style: theme.type.xs
+                                          .copyWith(color: c.text2),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: Space.x2),
+                              SoraIcon(SoraIcons.play,
+                                  size: 20, color: c.text),
+                            ],
+                          ),
+                        ),
+                        // A transport row of the style's own round glass.
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            for (final icon in [
+                              SoraIcons.skipPrevious,
+                              SoraIcons.pause,
+                              SoraIcons.skipNext,
+                            ])
+                              SizedBox(
+                                width: 44,
+                                height: 44,
+                                child: IosGlassPanel(
+                                  radius: 22,
+                                  child: Center(
+                                    child: SoraIcon(icon,
+                                        size: 18, color: c.text),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One tint choice. [color] null is "Default" — UIKit's own glass — drawn as
+/// an empty ring; a colour draws as itself. The selected swatch is ringed.
+class _TintPicker extends StatelessWidget {
+  const _TintPicker({required this.selected, required this.controller});
+
+  /// The tint now in force, as the controller holds it (null = default).
+  final Color? selected;
+
+  /// Whose glass to tint: the settings controller this screen already holds.
+  final SettingsController controller;
+
+  static const _choices = <(String, Color?)>[
+    ('Default', null),
+    ('Blue', Color(0xFF007AFF)),
+    ('Teal', Color(0xFF00C7BE)),
+    ('Amber', Color(0xFFFF9500)),
+    ('Rose', Color(0xFFFF2D55)),
+    ('Graphite', Color(0xFF8E8E93)),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 84,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          for (final (label, color) in _choices)
+            _TintSwatch(
+              label: label,
+              color: color,
+              selected: _sameColor(selected, color),
+              controller: controller,
+            ),
+        ],
+      ),
+    );
+  }
+
+  static bool _sameColor(Color? a, Color? b) {
+    if (a == null || b == null) return a == null && b == null;
+    return a.toARGB32() == b.toARGB32();
+  }
+}
+
+class _TintSwatch extends StatelessWidget {
+  const _TintSwatch({
+    required this.label,
+    required this.color,
+    required this.selected,
+    required this.controller,
+  });
+
+  final String label;
+  final Color? color;
+  final bool selected;
+  final SettingsController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = SoraTheme.of(context);
+    final c = theme.colors;
+    return Semantics(
+      button: true,
+      label: 'Glass tint: $label',
+      selected: selected,
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: () => controller.setGlassTintColor(color),
+        child: SizedBox(
+          width: 44,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  // Default: an empty ring on the surface — glass's own colour
+                  // is nothing to draw.
+                  color: color ?? const Color(0x00000000),
+                  border: Border.all(
+                    color: selected ? c.text : c.borderStrong,
+                    width: selected ? 2.5 : 1.5,
+                  ),
+                ),
+              ),
+              const SizedBox(height: Space.x1),
+              Text(
+                label,
+                style: theme.type.xs.copyWith(
+                  color: selected ? c.text : c.text3,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A tuning row: a labelled slider — the iOS style's own `GlassSlider`, whose
+/// thumb lifts into a liquid lens — with the value shown as text beside the
+/// label.
+class _GlassTuneRow extends StatelessWidget {
+  const _GlassTuneRow({
+    required this.label,
+    required this.description,
+    required this.value,
+    required this.valueLabel,
+    required this.onChanged,
+  });
+
+  final String label;
+  final String description;
+
+  /// 0–1, the slider's own position.
+  final double value;
+  final String valueLabel;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = SoraTheme.of(context);
+    final c = theme.colors;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          Space.x4, Space.x3, Space.x4, Space.x3),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(label, style: theme.type.md),
+              ),
+              Text(valueLabel, style: theme.type.mono.copyWith(color: c.text2)),
+            ],
+          ),
+          const SizedBox(height: Space.x1),
+          Text(description, style: theme.type.sm.copyWith(color: c.text3)),
+          const SizedBox(height: Space.x2),
+          GlassSlider(value: value, onChanged: onChanged),
         ],
       ),
     );

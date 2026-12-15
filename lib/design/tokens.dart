@@ -123,20 +123,40 @@ abstract final class Frost {
   static const scrim = 3.0;
 }
 
-/// Cymatic: sound made visible, as sand settling into Chladni figures on a
-/// vibrating plate. Slate ground, sand-coloured type, one cool mineral accent.
-/// Contrast measured against all three surfaces (see test/cymatic_test.dart).
-abstract final class CymaticPalette {
-  static const slate = Color(0xFF1D2226);
-  static const slateRaised = Color(0xFF262C31);
-  static const slateSunk = Color(0xFF171B1E);
-  static const sand = Color(0xFFECE3CF);
-  static const sandSoft = Color(0xFFC9C1AE);
-  static const ash = Color(0xFF9AA3A6);
-  static const node = Color(0xFF353D43);
-  static const nodeStrong = Color(0xFF7D878C);
-  static const mineral = Color(0xFF7FD3E0);
-  static const mineralInk = Color(0xFFA6E4EE);
-  static const mineralWash = Color(0xFF1F3A40);
-  static const lichen = Color(0xFF9FD8A3);
+/// iOS: the second style (Settings > Appearance). Apple's system greys under
+/// Liquid Glass — the glass itself is drawn by liquidum, these are only the
+/// page ground and the type that sits above and below it. The accent is
+/// system blue, used the way iOS uses one: fills, links and the primary
+/// control, never as a wash over large surfaces.
+abstract final class IosPalette {
+  // ── light: the system background ──
+  static const systemBackground = Color(0xFFF2F2F7);
+  static const secondaryBackground = Color(0xFFFFFFFF);
+  static const tertiaryBackground = Color(0xFFE5E5EA);
+
+  static const label = Color(0xFF000000);
+  // 66% of the 3C3C43 ink — a notch above UIKit's 60% secondary label,
+  // because the app also sets it at 10–13px on glass; UIKit can afford the
+  // lighter mark at its sizes, the app's kickers and row captions cannot.
+  static const secondaryLabel = Color(0xA83C3C43);
+  // 40%: UIKit's own tertiary (30%) measured too faint over the style's
+  // light glass for anything the app means the user to read.
+  static const tertiaryLabel = Color(0x663C3C43);
+
+  static const separator = Color(0x4C3C3C43);
+
+  // ── the one mark ──
+  static const systemBlue = Color(0xFF007AFF);
+  static const systemBlueDark = Color(0xFF0A84FF);
+
+  // ── dark: the same greys, inverted by the system ──
+  static const darkBackground = Color(0xFF000000);
+  static const darkSecondaryBackground = Color(0xFF1C1C1E);
+  static const darkTertiaryBackground = Color(0xFF2C2C2E);
+
+  static const darkLabel = Color(0xFFFFFFFF);
+  static const darkSecondaryLabel = Color(0xA8EBEBF5);
+  static const darkTertiaryLabel = Color(0x66EBEBF5);
+
+  static const darkSeparator = Color(0x4C545458);
 }

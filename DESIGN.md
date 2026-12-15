@@ -66,57 +66,48 @@ artwork from poster to full player. Under reduced motion every piece holds its e
 - No Inter/Space Grotesk, no tracked caps eyebrow over every heading, no 01/02/03, no
   bounce or elastic easing, no emoji icons, no hover-lift on everything.
 
-## Third style: Cymatic (selectable in Settings > Appearance > Style)
+## Second style: iOS (selectable in Settings > Appearance > Style)
 
-**Concept.** Sound made visible. Sand on a vibrating plate settles into Chladni figures: the
-nodes stay still, everything else moves. The app is the plate: slate ground, sand-fine type, one
-cool mineral accent, and structure drawn as rings and node lines instead of cards and shadows.
-Paper and Night stay; Cymatic is a full alternative with its own tokens, not a recolour.
+Apple's Liquid Glass as the whole app's material, drawn by the liquidum
+package (measured against UIKit; MIT, credited in NOTICE). Choosing the
+style redraws everything — not a tint of Paper:
 
-### Colour (roles)
+- **Surfaces**: every raised pane is a Glass (frosted, refracting, lit rim);
+  sheets are real detented glass sheets (`showGlassSheet`), alerts and
+  popovers are glass over the dimmed screen.
+- **Controls**: UIKit's own switch, segmented control and buttons
+  (`GlassSwitch`, `GlassSegmentedControl`, GlassButton faces) — the lens
+  lifts under the finger, presses swell the glass.
+- **Bars**: the bottom navigation is the floating Liquid Glass tab bar with
+  the sliding lens (`GlassTabBar`); the mini player is a glass capsule.
+- **Icons**: SF Symbols 27 — iOS 27's own set, via the flutter_sficon community pack — swapped wholesale in `SoraIcon`
+  (`lib/ui/icons.dart`'s `_iosGlyphs`), so even the icons are UIKit's.
+- **Type and colour**: the system font, Apple's system greys and system
+  blue (tokens in `IosPalette`); dark mode is the inverted greys, and the
+  glass follows the face.
+- **Motion**: liquidum's own UIKit springs for every control; page pushes
+  keep the app's fade with a slightly longer travel.
 
-| Role | Value | Note |
-|---|---|---|
-| surface | `#1d2226` slate | the plate |
-| surface raised | `#262c31` | panels, sheets |
-| surface sunk | `#171b1e` | wells, inputs |
-| text | `#ece3cf` sand | target >= 12:1 on surface |
-| text-2 | `#c9c1ae` | target >= 9:1 |
-| text-3 muted | `#9aa3a6` | target >= 4.5:1, asserted in tests |
-| accent (node) | `#7fd3e0` mineral | rings, playhead, active node; fills and rules |
-| accent text | `#a6e4ee` | accent as type |
-| border / strong | `#353d43` / `#7d878c` | strong >= 3:1 |
-| ok | `#9fd8a3` | status |
+Paper keeps the drafting-paper language untouched: frost tiers, the ink
+offset shadows, the stroke-drawn glyph set, Instrument Serif display faces.
 
-No gradients, no glow, no neon: the accent is a mid-light mineral tone used as a line, never a
-halo. Contrast targets are asserted in `test/design_system_test.dart`, not trusted.
+### Not doing (iOS style)
 
-### Shape and elevation
+No third-party "iOS themes"; no mixing — Paper widgets do not leak into the
+iOS style and glass never layers over the Paper frost. When the style is up,
+liquidum's widgets are used as-is with their defaults; the app does not
+re-paint their internals.
 
-- Structure is lines, not boxes: hairline node lines divide content; selected and current items
-  are marked by a ring (1.5px accent circle or arc) rather than a filled pill.
-- Radius: 0 for panels (plates are cut, not rounded), full circle for marks. No drop shadows;
-  depth comes from the raised slate and the frost, which Cymatic keeps (header/sheet/veil tiers).
-- Posters keep 2:3 but sit inside a thin ring frame offset 4px, like an etched plate.
+## Two styles, one dark mode
 
-### Type
+Styles are `Paper` and `iOS`; dark mode is a toggle inside either one
+(Paper's dark face is the old night edition; iOS's is the inverted greys).
+There is no night or kintsugi *style* any more — both were removed; a saved
+`night` maps onto Paper + dark mode on the next start.
 
-- Display: a condensed grotesque set wide-tracked in lowercase (falls back to system condensed
-  faces; no font files are bundled, see the pubspec rule).
-- Text: the existing sans roles. Mono for timecodes, unchanged.
+## Liquid glass (the earlier port) — removed
 
-### Motion
-
-- One continuous piece: a Chladni-figure background behind the now-playing view, drawn on the
-  GPU, its mode changing with the track; paused off-screen, when backgrounded, under reduced
-  motion (still frame), and with a visible pause control.
-- Everything else settles: elements arrive by resolving from scattered grain opacity to rest on
-  the design's ease and ladder (`Motion.*`), never bounce. Press feedback is a ring that
-  contracts onto the control within 100ms.
-- Reduced motion: rings appear without contracting, the background holds one figure.
-
-### Not doing (Cymatic)
-
-- No purple/violet, no neon on black, no blurred blobs, no gradient text.
-- No rounded cards with soft shadows, no tracked caps eyebrows, no emoji or sparkle icons.
-- Not a reskin of Paper: it changes shape language and the current-item mark, not only colours.
+The opt-in liquid-glass treatment ported from al1h3n/liquid-rust
+(`lib/design/liquid_glass.dart`, `FrostQuality.liquidGlass`) is gone. The
+iOS style above is Liquid Glass for real, from a package measured against
+UIKit, and it covers every surface rather than layering on the frost.

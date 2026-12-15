@@ -18,6 +18,7 @@ import '../design/motion.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
 import '../net/provider_client.dart';
+import '../state/extensions_state.dart';
 import '../state/player_state.dart';
 import '../ui/controls.dart';
 import 'queue_move_button.dart';
@@ -119,12 +120,21 @@ class _SearchScreenState extends State<SearchScreen> {
     // Remote first: Rust builds the request and parses and ranks the reply.
     // Offline, or without the native core, the local set is ranked instead.
     final remote = await _client.search(query);
-    final ranked = (remote != null && remote.isNotEmpty)
+    var ranked = (remote != null && remote.isNotEmpty)
         ? remote
         : await SoraCore.instance.rankTracks(
             query,
             [catalogue.featured, ...catalogue.recentlyPlayed],
           );
+    // Installed extensions answer too: their tracks join the list after the
+    // ranked set, so a plugin's source is searchable the moment it is
+    // installed (Extensions > searchTracks, network served by the pump).
+    final extensions =
+        await ExtensionsController.instance.searchTracks(query);
+    if (extensions.isNotEmpty) {
+      final seen = ranked.map((t) => t.id).toSet();
+      ranked = [...ranked, ...extensions.where((t) => seen.add(t.id))];
+    }
     // A slower reply for an older query must not overwrite a newer one.
     if (!mounted || query != _field.text) return;
     setState(() {

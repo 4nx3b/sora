@@ -5,10 +5,12 @@
 /// (flutter_rust_bridge codegen is not run in CI), so the core the app runs
 /// uses this file to make search and streaming work today.
 ///
-/// Client choice follows sora-private: search through WEB_REMIX; playable
-/// audio through ANDROID_VR (no auth), then IOS. The web client returns signed
-/// URLs that cannot be played without deciphering, the VR and iOS clients
-/// return direct URLs.
+/// Client choice follows sora-private: search through WEB_REMIX. For the
+/// audio, YouTube now answers the no-login clients with LOGIN_REQUIRED
+/// (“Sign in to confirm you're not a bot”), so playback goes through the
+/// signed-in session's cookies first — the ANDROID_MUSIC client with the
+/// Cookie header and the SAPISIDHASH Authorization that InnerTube asks for
+/// — and the ANDROID_VR and IOS clients remain the no-sign-in fallbacks.
 library;
 
 import 'dart:convert';
@@ -26,6 +28,7 @@ class InnerTubeClient {
     required this.userAgent,
     this.osName,
     this.osVersion,
+    this.androidSdkVersion,
     this.origin = 'https://music.youtube.com',
   });
 
@@ -35,6 +38,7 @@ class InnerTubeClient {
   final String userAgent;
   final String? osName;
   final String? osVersion;
+  final int? androidSdkVersion;
   final String origin;
 
   static const webRemix = InnerTubeClient(
@@ -60,6 +64,31 @@ class InnerTubeClient {
     userAgent: 'com.google.ios.youtube/21.03.1 (iPhone16,2; U; CPU iOS 18_2 like Mac OS X;)',
     osVersion: '18.2.22C152',
   );
+
+  /// The signed-in client: with the session's cookies this is the one that
+  /// answers the player endpoint with direct audio URLs (it is the client
+  /// the YouTube Music app itself speaks).
+  static const androidMusic = InnerTubeClient(
+    name: 'ANDROID_MUSIC',
+    version: '9.38.53',
+    id: '21',
+    userAgent: 'com.google.android.apps.youtube.music/9.38.53 '
+        '(Linux; U; Android 15; US) arm64',
+    osName: 'Android',
+    osVersion: '15',
+    androidSdkVersion: 35,
+  );
+}
+
+/// A signed-in request's credentials: the browser cookie header and the
+/// SAPISIDHASH authorization built from it (lib/net/ytm_auth.dart).
+class InnerTubeAuth {
+  const InnerTubeAuth({this.cookie, this.authorization});
+
+  final String? cookie;
+  final String? authorization;
+
+  bool get isEmpty => cookie == null && authorization == null;
 }
 
 /// sora-private's SearchFilter.FILTER_SONG, URL-decoded for the JSON body.
@@ -70,6 +99,7 @@ CoreRequest innerTubeRequest(
   String endpoint,
   Map<String, Object?> extra, {
   String? visitorData,
+  InnerTubeAuth? auth,
 }) {
   final client = <String, Object?>{
     'clientName': c.name,
@@ -78,6 +108,7 @@ CoreRequest innerTubeRequest(
     'hl': 'en',
     if (c.osName != null) 'osName': c.osName,
     if (c.osVersion != null) 'osVersion': c.osVersion,
+    if (c.androidSdkVersion != null) 'androidSdkVersion': c.androidSdkVersion,
     if (visitorData != null) 'visitorData': visitorData,
   };
   final body = <String, Object?>{
@@ -94,6 +125,11 @@ CoreRequest innerTubeRequest(
       CoreHeader(name: 'X-YouTube-Client-Version', value: c.version),
       CoreHeader(name: 'Origin', value: c.origin),
       CoreHeader(name: 'Referer', value: '${c.origin}/'),
+      // The signed-in session: InnerTube authorises on these two headers.
+      if (auth?.cookie != null)
+        CoreHeader(name: 'Cookie', value: auth!.cookie!),
+      if (auth?.authorization != null)
+        CoreHeader(name: 'Authorization', value: auth!.authorization!),
     ],
     body: jsonEncode(body),
   );
@@ -105,12 +141,35 @@ CoreRequest searchRequest(String query) => innerTubeRequest(
       {'query': query, 'params': songFilter},
     );
 
-CoreRequest playerRequest(String videoId, InnerTubeClient client) =>
+/// YouTube Music's home feed: `browse` with the music-home browse id, as
+/// sora-private's InnerTube does for its home shelves.
+CoreRequest browseHomeRequest({InnerTubeAuth? auth}) => innerTubeRequest(
+      InnerTubeClient.webRemix,
+      'browse',
+      {'browseId': 'FEmusic_home'},
+      auth: auth,
+    );
+
+/// A track's radio: `next` with the video id and its autoplay-mix playlist,
+/// which the API answers with the up-next queue for that seed.
+CoreRequest radioRequest(String videoId, {InnerTubeAuth? auth}) =>
+    innerTubeRequest(
+      InnerTubeClient.webRemix,
+      'next',
+      {'videoId': videoId, 'playlistId': 'RDAMVM$videoId', 'isSkeleton': false},
+      auth: auth,
+    );
+
+CoreRequest playerRequest(
+  String videoId,
+  InnerTubeClient client, {
+  InnerTubeAuth? auth,
+}) =>
     innerTubeRequest(client, 'player', {
       'videoId': videoId,
       'contentCheckOk': true,
       'racyCheckOk': true,
-    });
+    }, auth: auth);
 
 Object? _at(Object? v, List<Object> path) {
   var cur = v;
@@ -213,30 +272,7 @@ Track? _trackFromRenderer(Object? r) {
 }
 
 /// Every playable song in a `search` response, deduplicated by video id.
-List<Track> parseSearch(String body) {
-  final root = _decode(body);
-  final out = <Track>[];
-  final seen = <String>{};
-  void walk(Object? v) {
-    if (v is Map<String, Object?>) {
-      final r = v['musicResponsiveListItemRenderer'];
-      if (r != null) {
-        final t = _trackFromRenderer(r);
-        if (t != null && seen.add(t.id)) out.add(t);
-      }
-      for (final child in v.values) {
-        walk(child);
-      }
-    } else if (v is List<Object?>) {
-      for (final child in v) {
-        walk(child);
-      }
-    }
-  }
-
-  walk(root);
-  return out;
-}
+List<Track> parseSearch(String body) => parseTracks(body);
 
 /// The audio stream to play from a `player` response, or null when the
 /// response is not playable or carries only signed (cipher) URLs.
@@ -276,4 +312,397 @@ AudioFormat? pickStream(String body, Quality quality) {
       final under = audio.where((a) => a.bitrateBps <= 160000).toList();
       return under.isEmpty ? audio.first : under.last;
   }
+}
+
+/// One shelf of the home feed: a title and its playable tracks.
+class FeedSection {
+  const FeedSection({required this.title, required this.tracks});
+
+  final String title;
+  final List<Track> tracks;
+
+  bool get isEmpty => tracks.isEmpty;
+}
+
+String _runsText(Object? v) {
+  final runs = v is Map<String, Object?> ? v['runs'] : null;
+  if (runs is! List<Object?>) {
+    final direct = v is Map<String, Object?> ? v['text'] : null;
+    return direct is String ? direct : '';
+  }
+  return runs.map((run) => _at(run, ['text'])).whereType<String>().join();
+}
+
+String? _firstThumbUrl(Object? r) {
+  for (final key in const ['thumbnail', 'thumbnails']) {
+    final thumbs = r is Map<String, Object?> ? r[key] : null;
+    if (thumbs is List<Object?> && thumbs.isNotEmpty) {
+      final url = _at(thumbs.last, ['url']);
+      if (url is String && url.isNotEmpty) return url;
+    }
+  }
+  // The two common thumbnail wrappers.
+  for (final wrapper in const [
+    ['thumbnail', 'musicThumbnailRenderer', 'thumbnail', 'thumbnails'],
+    ['thumbnail', 'squareThumbnailRenderer', 'thumbnail', 'thumbnails'],
+  ]) {
+    final thumbs = _at(r, wrapper);
+    if (thumbs is List<Object?> && thumbs.isNotEmpty) {
+      final url = _at(thumbs.last, ['url']);
+      if (url is String && url.isNotEmpty) return url;
+    }
+  }
+  return null;
+}
+
+/// The home feed's sections, each with the songs that can actually be played
+/// from a `browse` response. Non-playable items (pure navigation links,
+/// artist tiles without a video) are skipped rather than shown dead.
+List<FeedSection> parseFeed(String body) {
+  final root = _decode(body);
+  if (root is! Map<String, Object?>) return const [];
+
+  final sections = <FeedSection>[];
+
+  void addShelf(Object? shelf) {
+    if (shelf is! Map<String, Object?>) return;
+    final title = _runsText(
+          _at(shelf, ['header', 'musicResponsiveHeaderRenderer', 'title']) ??
+              _at(shelf, [
+                'header',
+                'musicCarouselShelfBasicHeaderRenderer',
+                'title',
+              ]),
+        ).trim();
+    // Dedupe within a shelf; the same song may legitimately appear in two.
+    final seen = <String>{};
+    final tracks = <Track>[];
+
+    void collect(Object? v) {
+      if (v is Map<String, Object?>) {
+        final r = v['musicResponsiveListItemRenderer'];
+        if (r is Map<String, Object?>) {
+          final t = _trackFromRenderer(r);
+          if (t != null && seen.add(t.id)) tracks.add(t);
+        }
+        for (final child in v.values) {
+          collect(child);
+        }
+      } else if (v is List<Object?>) {
+        for (final child in v) {
+          collect(child);
+        }
+      }
+    }
+
+    collect(_at(shelf, ['contents']));
+
+    if (tracks.isNotEmpty) {
+      sections.add(FeedSection(
+        title: title.isEmpty ? 'From YouTube Music' : title,
+        tracks: tracks,
+      ));
+    }
+  }
+
+  // Sections arrive under sectionListRenderer, or as flat
+  // musicCarouselShelfRenderers when the feed is the newer layout.
+  void walk(Object? v) {
+    if (v is Map<String, Object?>) {
+      final sectionList = v['sectionListRenderer'];
+      if (sectionList is Map<String, Object?>) {
+        final contents = sectionList['contents'];
+        if (contents is List<Object?>) {
+          for (final section in contents) {
+            addShelf(_at(section, ['musicShelfRenderer']) ??
+                _at(section, ['musicCarouselShelfRenderer']));
+          }
+          // Only the outermost sectionList is the feed's own.
+          return;
+        }
+      }
+      final shelf = v['musicCarouselShelfRenderer'];
+      if (shelf is Map<String, Object?>) addShelf(shelf);
+      for (final child in v.values) {
+        if (child != sectionList) walk(child);
+      }
+    } else if (v is List<Object?>) {
+      for (final child in v) {
+        walk(child);
+      }
+    }
+  }
+
+  walk(root);
+  return sections;
+}
+
+/// A track's radio queue from a `next` response: every playable entry of the
+/// watch-next panel, deduplicated by video id, with [seedId] itself dropped.
+List<Track> parseRadio(String body, {String? seedId}) {
+  final root = _decode(body);
+  if (root is! Map<String, Object?>) return const [];
+
+  final out = <Track>[];
+  final seen = <String>{};
+
+  void fromPanel(Object? r) {
+    if (r is! Map<String, Object?>) return;
+    final videoId = r['videoId'];
+    if (videoId is! String || videoId.isEmpty) return;
+    if (!seen.add(videoId)) return;
+
+    final title = _runsText(r['title']);
+    if (title.trim().isEmpty) return;
+
+    final byline = _runsText(r['longBylineText'] ?? r['shortBylineText']);
+    final length = _runsText(r['lengthText']);
+    final artwork = _firstThumbUrl(
+      _at(r, ['thumbnail', 'musicThumbnailRenderer', 'thumbnail']) ??
+          _at(r, ['thumbnail', 'squareThumbnailRenderer', 'thumbnail']),
+    );
+
+    out.add(Track(
+      id: 'innertube:$videoId',
+      title: title,
+      artist: byline.trim(),
+      album: null,
+      durationMs: _looksLikeDuration(length) ? _parseClock(length) : 0,
+      artworkUrl: artwork,
+      provider: 'innertube',
+    ));
+  }
+
+  void walk(Object? v) {
+    if (v is Map<String, Object?>) {
+      final panel = v['playlistPanelVideoRenderer'];
+      if (panel is Map<String, Object?>) fromPanel(panel);
+      // The same renderer also appears in plain shelves of the next page.
+      final item = v['musicResponsiveListItemRenderer'];
+      if (item is Map<String, Object?>) {
+        final t = _trackFromRenderer(item);
+        if (t != null && seen.add(t.id)) out.add(t);
+      }
+      for (final child in v.values) {
+        walk(child);
+      }
+    } else if (v is List<Object?>) {
+      for (final child in v) {
+        walk(child);
+      }
+    }
+  }
+
+  walk(root);
+  if (seedId != null) {
+    out.removeWhere((t) => t.id == 'innertube:$seedId');
+  }
+  return out;
+}
+
+// ── the account's library (all signed-in: liked songs, history, playlists) ──
+
+/// Liked songs: the `LM` shelf as the account likes it.
+CoreRequest likedSongsRequest(InnerTubeAuth auth) => innerTubeRequest(
+      InnerTubeClient.webRemix,
+      'browse',
+      {'browseId': 'FEmusic_liked_songs'},
+      auth: auth,
+    );
+
+/// What the account has played, newest first.
+CoreRequest historyRequest(InnerTubeAuth auth) => innerTubeRequest(
+      InnerTubeClient.webRemix,
+      'browse',
+      {'browseId': 'FEmusic_history'},
+      auth: auth,
+    );
+
+/// The library page: the account's playlists (its own and saved ones).
+CoreRequest libraryRequest(InnerTubeAuth auth) => innerTubeRequest(
+      InnerTubeClient.webRemix,
+      'browse',
+      {'browseId': 'FEmusic_library'},
+      auth: auth,
+    );
+
+/// One playlist's page, `VL`-prefixed as InnerTube addresses it.
+CoreRequest playlistRequest(String playlistId, InnerTubeAuth auth) =>
+    innerTubeRequest(
+      InnerTubeClient.webRemix,
+      'browse',
+      {'browseId': 'VL$playlistId'},
+      auth: auth,
+    );
+
+/// The account's own name, for the signed-in row in settings.
+CoreRequest accountNameRequest(InnerTubeAuth auth) => innerTubeRequest(
+      InnerTubeClient.webRemix,
+      'account/account_name',
+      const {},
+      auth: auth,
+    );
+
+/// Every playable song in any browse response — a search, the home feed, the
+/// liked shelf, a playlist page, the history — deduplicated by video id. The
+/// renderers are the same everywhere; only the wrapper changes.
+List<Track> parseTracks(String body) {
+  final root = _decode(body);
+  final out = <Track>[];
+  final seen = <String>{};
+  void walk(Object? v) {
+    if (v is Map<String, Object?>) {
+      final r = v['musicResponsiveListItemRenderer'];
+      if (r != null) {
+        final t = _trackFromRenderer(r);
+        if (t != null && seen.add(t.id)) out.add(t);
+      }
+      for (final child in v.values) {
+        walk(child);
+      }
+    } else if (v is List<Object?>) {
+      for (final child in v) {
+        walk(child);
+      }
+    }
+  }
+
+  walk(root);
+  return out;
+}
+
+/// One of the account's playlists, as the library page carries it.
+class YtmPlaylist {
+  const YtmPlaylist({
+    required this.id,
+    required this.title,
+    this.subtitle,
+    this.trackCount,
+    this.artworkUrl,
+  });
+
+  /// The `PL…` id, without the `VL` prefix browse adds.
+  final String id;
+  final String title;
+  final String? subtitle;
+  final int? trackCount;
+  final String? artworkUrl;
+}
+
+/// The playlists in a library response: the two row tiles the page is built
+/// from, plus the list-item rows the older shape used. `Liked songs` itself
+/// is not a playlist here; it is its own shelf.
+List<YtmPlaylist> parsePlaylists(String body) {
+  final root = _decode(body);
+  final out = <YtmPlaylist>[];
+  final seen = <String>{};
+
+  void add(String id, String title, String? subtitle, int? count, String? art) {
+    final clean = id.startsWith('VL') ? id.substring(2) : id;
+    if (!clean.startsWith('PL') && !clean.startsWith('OL') && !clean.startsWith('RD')) {
+      return;
+    }
+    if (!seen.add(clean)) return;
+    out.add(YtmPlaylist(
+      id: clean,
+      title: title,
+      subtitle: subtitle,
+      trackCount: count,
+      artworkUrl: art,
+    ));
+  }
+
+  void walk(Object? v) {
+    if (v is Map<String, Object?>) {
+      final r = v['musicTwoRowItemRenderer'];
+      if (r is Map<String, Object?>) {
+        final id = _at(r, [
+          'navigationEndpoint',
+          'browseEndpoint',
+          'browseId',
+        ])?.toString();
+        final title = _runsText(r['title']);
+        if (id != null && id.isNotEmpty && title.trim().isNotEmpty) {
+          final subtitle = _runsText(r['subtitle']);
+          add(id, title, subtitle.isEmpty ? null : subtitle, null,
+              _firstThumbUrl(r));
+        }
+      }
+      final item = v['musicResponsiveListItemRenderer'];
+      if (item is Map<String, Object?>) {
+        final id = _at(item, [
+          'navigationEndpoint',
+          'browseEndpoint',
+          'browseId',
+        ])?.toString();
+        if (id != null && id.isNotEmpty) {
+          final title = _flexText(item, 0);
+          if (title != null) {
+            final subtitle = _flexText(item, 1);
+            final parts = (subtitle ?? '').split('\u2022');
+            final count = parts
+                .map((s) => s.trim())
+                .firstWhere(
+                  (s) => s.endsWith('songs') || s.endsWith('song'),
+                  orElse: () => '',
+                );
+            final n = RegExp(r'^(\d+) ').firstMatch(count)?.group(1);
+            add(
+              id,
+              title,
+              subtitle,
+              n == null ? null : int.tryParse(n),
+              _firstThumbUrl(item),
+            );
+          }
+        }
+      }
+      for (final child in v.values) {
+        walk(child);
+      }
+    } else if (v is List<Object?>) {
+      for (final child in v) {
+        walk(child);
+      }
+    }
+  }
+
+  walk(root);
+  return out;
+}
+
+/// The account's name from `account/account_name`, which nests it deeper
+/// every year; read anything that looks like the name out.
+String parseAccountName(String body) {
+  final root = _decode(body);
+  final runs = <String>[];
+  void walk(Object? v) {
+    if (v is Map<String, Object?>) {
+      for (final key in const ['accountName', 'account_name', 'name']) {
+        final value = v[key];
+        if (value is String && value.trim().isNotEmpty && value.length < 100) {
+          runs.add(value.trim());
+        }
+      }
+      final text = v['runs'];
+      if (text is List<Object?>) {
+        for (final run in text) {
+          final t = run is Map<String, Object?> ? run['text'] : null;
+          if (t is String && t.trim().isNotEmpty && t.length < 100) {
+            runs.add(t.trim());
+          }
+        }
+      }
+      for (final child in v.values) {
+        walk(child);
+      }
+    } else if (v is List<Object?>) {
+      for (final child in v) {
+        walk(child);
+      }
+    }
+  }
+
+  walk(root);
+  return runs.isEmpty ? '' : runs.join();
 }

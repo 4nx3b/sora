@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import '../bridge/models.dart';
 import '../data/sample_catalogue.dart' as catalogue;
 import '../design/frost.dart';
+import '../design/ios_glass.dart' show showIosSheet;
 import '../design/motion.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
@@ -36,6 +37,7 @@ Future<void> showTrackDetail(
       tracks: const [],
       onPlay: () => player.load([track]),
       onQueue: () => player.addToQueue(track),
+      onRadio: () => player.startRadio(track),
       player: player,
     ),
   );
@@ -74,6 +76,13 @@ Future<void> showAlbumDetail(
 
 Future<void> _show(BuildContext context, WidgetBuilder builder) {
   final theme = SoraTheme.of(context);
+  // iOS style: UIKit's own sheet, with detents and a drag between them. The
+  // sheet's content goes through IosSheetFace: the sheet's glass takes the
+  // *system's* face (light/dark) rather than the app's, and the content's ink
+  // follows the face that glass actually took (lib/design/ios_glass.dart).
+  if (theme.isIos) {
+    return showIosSheet(context: context, builder: builder);
+  }
   return Navigator.of(context).push(
     PageRouteBuilder<void>(
       opaque: false,
@@ -113,6 +122,7 @@ class _Detail extends StatelessWidget {
     required this.onQueue,
     required this.player,
     this.artist,
+    this.onRadio,
   });
 
   final String title;
@@ -127,11 +137,20 @@ class _Detail extends StatelessWidget {
   /// When set, the sheet offers a way through to the artist's page.
   final String? artist;
 
+  /// When set, the sheet offers the track's radio (YouTube Music watch-next)
+  /// as a second play action.
+  final VoidCallback? onRadio;
+
   @override
   Widget build(BuildContext context) {
     final theme = SoraTheme.of(context);
     final c = theme.colors;
     final gutter = Space.gutter(MediaQuery.sizeOf(context).width);
+
+    // The iOS style's sheet route carries the glass, the scrim and the
+    // layout; only the content is built here.
+    final sheet = _sheetContent(context, theme, c, gutter);
+    if (theme.isIos) return sheet;
 
     return Stack(
       children: [
@@ -152,9 +171,23 @@ class _Detail extends StatelessWidget {
             child: FrostPane(
               tier: FrostTier.sheet,
               borderRadius: const BorderRadius.vertical(top: Radii.xl),
-              child: SafeArea(
-                top: false,
-                child: CustomScrollView(
+              child: sheet,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _sheetContent(
+    BuildContext context,
+    SoraTheme theme,
+    SoraColors c,
+    double gutter,
+  ) {
+    return SafeArea(
+      top: false,
+      child: CustomScrollView(
                   shrinkWrap: true,
                   slivers: [
                     SliverToBoxAdapter(
@@ -244,6 +277,21 @@ class _Detail extends StatelessWidget {
                                     ),
                                   ),
                                 ],
+                                if (onRadio != null) ...[
+                                  const SizedBox(width: Space.x3),
+                                  PressButton(
+                                    semanticLabel: 'Start radio for $title',
+                                    onPressed: () {
+                                      onRadio!();
+                                      Navigator.of(context).maybePop();
+                                    },
+                                    child: Text(
+                                      'Radio',
+                                      style: theme.type.md
+                                          .copyWith(color: c.text),
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
                           ],
@@ -273,12 +321,7 @@ class _Detail extends StatelessWidget {
                       ),
                   ],
                 ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
+  );
   }
 }
 

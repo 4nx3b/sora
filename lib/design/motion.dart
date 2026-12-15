@@ -8,8 +8,10 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+import 'package:liquidum/liquidum.dart' show Glass;
 
 import 'theme.dart';
 import 'tokens.dart';
@@ -245,11 +247,20 @@ class _WaveformState extends State<Waveform>
   bool _onScreen = true;
   bool _foreground = true;
 
+  /// The last tick that repainted. The wave crosses 0.06 cycles a second —
+  /// it moves less than a third of a pixel between 30Hz frames — so the
+  /// ticker, which fires per *frame* (60–120Hz), only rebuilds and repaints
+  /// every 33ms. A setState per frame did nothing visible and cost the
+  /// frame budget the player sheet's glass needs.
+  Duration _lastPaint = Duration.zero;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _ticker = createTicker((elapsed) {
+      if (elapsed - _lastPaint < const Duration(milliseconds: 33)) return;
+      _lastPaint = elapsed;
       // 0.06 cycles/second: slow enough to read as water, not as a loader.
       setState(() => _t = elapsed.inMilliseconds / 1000.0 * 0.06);
     });
@@ -433,6 +444,38 @@ class _PressButtonState extends State<PressButton> {
     final theme = SoraTheme.of(context);
     final c = theme.colors;
     final enabled = widget.onPressed != null;
+
+    // UIKit's glass button face: the capsule of Liquid Glass that swells
+    // under the finger, tinted with the accent when it is the primary
+    // control.
+    if (theme.isIos) {
+      return Glass(
+        interactive: true,
+        radius: 999,
+        tint: widget.primary
+            ? c.accent.withValues(alpha: enabled ? 0.9 : 0.5)
+            : c.surfaceRaised.withValues(alpha: 0.4),
+        visible: true,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: widget.minSize,
+            minHeight: widget.minSize,
+          ),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.x4,
+                vertical: Space.x2,
+              ),
+              child: widget.child,
+            ),
+          ),
+        ),
+      );
+    }
+
     final offset = _down ? 1.0 : 3.0;
 
     return Semantics(
@@ -701,4 +744,107 @@ class _PressableState extends State<Pressable> {
     }
     return child;
   }
+}
+
+// ── springs, from Mornye (GPL-3.0, see NOTICE) ──
+
+/// A spring, as SwiftUI names one: by the time its motion reads as done and
+/// by its bounce. Ported from Mornye's `MornyeMotion` (lib/theme/app_motion)
+/// for the player's expand/collapse and the tab fade-through, on plain
+/// `flutter/physics` so nothing else is pulled in.
+abstract final class SoraSprings {
+  /// Small controls and content that moves: 350ms, no bounce.
+  static const standard = SpringSpec(millis: 350, bounce: 0);
+
+  /// A full-screen surface dragged shut: it lands with its weight, a few
+  /// points past its resting place, and returns.
+  static const landing = SpringSpec(millis: 500, bounce: 0.22);
+
+  /// A selection carried to another slot: slow enough to see it travel.
+  static const carry = SpringSpec(millis: 480, bounce: 0.15);
+
+  /// Fast effects: opacity fades and small scales, 250ms, no bounce.
+  static const effects = SpringSpec(millis: 250, bounce: 0);
+}
+
+@immutable
+class SpringSpec {
+  const SpringSpec({required this.millis, required this.bounce});
+
+  final int millis;
+  final double bounce;
+
+  SpringDescription get description => SpringDescription(
+        mass: 1,
+        stiffness: stiffness,
+        // From the definition the ratio names: damping = ratio * 2*sqrt(k*m).
+        damping: dampingRatio * 2 * math.sqrt(stiffness),
+      );
+
+  /// From material_3_expressive's `withDurationAndBounce`, inverted: a spring
+  /// that settles in `millis` with `bounce` overshoot.
+  double get stiffness {
+    final b = bounce.clamp(0.0, 1.0).toDouble();
+    final omega = 2 * math.pi / (millis / 1000);
+    return (omega * omega * (1 + 2 * b).clamp(1.0, 12.0)).toDouble();
+  }
+
+  double get dampingRatio => (1 - bounce.clamp(0.0, 1.0)).clamp(0.05, 1.0);
+}
+
+/// A curve that follows [SpringSpec]'s simulation from 0 toward 1 over the
+/// time the spring takes to settle; it overshoots past 1 when the spec has
+/// bounce, which is exactly what an `animateTo` curve wants.
+class SpringCurve extends Curve {
+  factory SpringCurve(SpringSpec spec) {
+    final sim = SpringSimulation(spec.description, 0, 1, 0);
+    return SpringCurve._(sim, _settleTime(sim));
+  }
+
+  const SpringCurve._(this._simulation, this.duration);
+
+  final SpringSimulation _simulation;
+  final Duration duration;
+
+  static Duration _settleTime(SpringSimulation simulation) {
+    const step = 1 / 1000;
+    var settledSince = 0.0;
+    for (var t = 0.0; t < 3; t += step) {
+      final settled = (simulation.x(t) - 1).abs() < 0.002 &&
+          simulation.dx(t).abs() < 0.02;
+      if (!settled) {
+        settledSince = t + step;
+      } else if (t - settledSince >= 0.05) {
+        break;
+      }
+    }
+    return Duration(microseconds: (settledSince * 1e6).round());
+  }
+
+  @override
+  double transformInternal(double t) {
+    final seconds = duration.inMicroseconds / 1e6;
+    if (seconds <= 0) return 1;
+    return _simulation.x(t.clamp(0.0, 1.0) * seconds);
+  }
+}
+
+/// Settles [controller] to [target] along [spec]'s spring, from wherever it
+/// is. Reduced motion jumps straight there.
+Future<void> springTo(
+  AnimationController controller,
+  double target, {
+  required SpringSpec spec,
+  required bool reducedMotion,
+}) {
+  if (reducedMotion) {
+    controller.value = target;
+    return Future<void>.value();
+  }
+  final curve = SpringCurve(spec);
+  return controller.animateTo(
+    target,
+    duration: curve.duration,
+    curve: curve,
+  );
 }
