@@ -90,3 +90,20 @@ updated). No Rust changes. Settings schema gained `glassTint`,
 ## Known gaps (carried)
 
 The six gaps below the fold above still stand, in that order.
+
+## Verification (round three)
+
+- flutter analyze caught two things on the first push, both in the new icon
+  code, both fixed on the follow-up commit: `SFIcon` takes an **IconData** —
+  the flutter_sficon constants are IconData the package renders as vectors —
+  so the glyph map carries IconData, not dynamic; and SF Symbols' broadcast
+  symbol is really `antenna.radiowaves.left.and.right` (`sf_…left_and_right`)
+  — the plain `.left.right` form does not exist. Every other symbol name in
+  the map was confirmed against the package source before the second push.
+- **CI run on 884bf6c is green end to end**: Rust core, Flutter app (analyze +
+  tests), Android build. Both pushes' runs on the branch — 49556360050 and
+  49556379713 — completed successfully.
+- Every liquidum API this round adds was verified against the package source
+  (Glass's `brightness`/`tint`/`radius`, `GlassBackdrop`, `GlassBrightness`
+  as `ValueWidgetBuilder<double>`, `GlassSlider`'s 0–1 defaults,
+  `showGlassSheet`'s detents) rather than assumed.
