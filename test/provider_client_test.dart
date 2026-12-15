@@ -2,6 +2,8 @@
 /// hands the body back. Every failure is null so the UI can fall back.
 library;
 
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -138,5 +140,143 @@ void main() {
     ));
     expect(format, isNull);
     expect(core.playerVideoId, isNull);
+  });
+
+  _homeFeedTests();
+  _radioTests();
+}
+
+const _feedBody = '''
+{"contents": {"sectionListRenderer": {"contents": [
+  {"musicShelfRenderer": {
+    "header": {"musicResponsiveHeaderRenderer": {"title": {"runs": [{"text": "Quick picks"}]}}},
+    "contents": [
+      {"musicResponsiveListItemRenderer": {
+        "playlistItemData": {"videoId": "q1"},
+        "flexColumns": [
+          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "First Song"}]}}},
+          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Artist A"}, {"text": " • "}, {"text": "3:12"}]}}}
+        ],
+        "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [{"url": "https://img/q1"}]}}}
+      }},
+      {"musicResponsiveListItemRenderer": {
+        "flexColumns": [{"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "No id"}]}}}]
+      }}
+    ]}},
+  {"musicShelfRenderer": {"contents": [
+      {"musicResponsiveListItemRenderer": {
+        "playlistItemData": {"videoId": "q2"},
+        "flexColumns": [
+          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Second Song"}]}}},
+          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Artist B"}, {"text": " • "}, {"text": "2:40"}]}}}
+        ]
+      }}
+  ]}}
+]}}}
+''';
+
+const _nextBody = '''
+{"contents": {"singleColumnMusicWatchNextResultsRenderer": {"playlist": {"playlist": {"contents": [
+  {"playlistPanelVideoRenderer": {
+    "videoId": "seed1", "title": {"runs": [{"text": "Seed Song"}]},
+    "longBylineText": {"runs": [{"text": "Artist A"}]},
+    "lengthText": {"runs": [{"text": "3:45"}]}
+  }},
+  {"playlistPanelVideoRenderer": {
+    "videoId": "r1", "title": {"runs": [{"text": "Radio One"}]},
+    "shortBylineText": {"runs": [{"text": "Artist R"}]},
+    "lengthText": {"runs": [{"text": "4:00"}]},
+    "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [{"url": "https://img/r1"}]}}}
+  }},
+  {"playlistPanelVideoRenderer": {
+    "videoId": "r1", "title": {"runs": [{"text": "Radio One"}]},
+    "shortBylineText": {"runs": [{"text": "Artist R"}]}
+  }}
+]}}}}}
+''';
+
+void _homeFeedTests() {
+  test('homeFeed fetches the browse and parses its shelves', () async {
+    Uri? sent;
+    final client = ProviderClient(
+      core: _FakeCore(),
+      client: MockClient((req) async {
+        sent = req.url;
+        // utf-8 bytes: the body carries bullets, and a plain
+        // http.Response(string) would encode it as latin1 and throw.
+        return http.Response.bytes(utf8.encode(_feedBody), 200,
+            headers: const {'content-type': 'application/json; charset=utf-8'});
+      }),
+    );
+    final sections = await client.homeFeed();
+    expect(sections, isNotNull);
+    expect(sections, hasLength(2));
+    expect(sections!.first.title, 'Quick picks');
+    expect(sections.first.tracks, hasLength(1));
+    expect(sections.first.tracks.single.id, 'innertube:q1');
+    expect(sent!.path, '/youtubei/v1/browse');
+    client.close();
+  });
+
+  test('a feed with nothing playable is null, not an empty screen', () async {
+    final client = ProviderClient(
+      core: _FakeCore(),
+      client: MockClient(
+          (req) async => http.Response('{"contents": {}}', 200)),
+    );
+    expect(await client.homeFeed(), isNull);
+    client.close();
+  });
+}
+
+void _radioTests() {
+  const seed = Track(
+    id: 'innertube:seed1',
+    title: 'Seed Song',
+    artist: 'Artist A',
+    durationMs: 225000,
+    provider: 'innertube',
+  );
+
+  test('radio drops the seed, dedupes, and keeps order', () async {
+    Uri? sent;
+    final client = ProviderClient(
+      core: _FakeCore(),
+      client: MockClient((req) async {
+        sent = req.url;
+        return http.Response(_nextBody, 200);
+      }),
+    );
+    final queue = await client.radio(seed);
+    expect(queue, isNotNull);
+    expect(queue, hasLength(1));
+    expect(queue!.single.id, 'innertube:r1');
+    expect(queue.single.artist, 'Artist R');
+    expect(queue.single.durationMs, 240000);
+    expect(sent!.path, '/youtubei/v1/next');
+    client.close();
+  });
+
+  test('radio of a non-innertube track is null without a request', () async {
+    var called = false;
+    final client = ProviderClient(
+      core: _FakeCore(),
+      client: MockClient((req) async {
+        called = true;
+        return http.Response(_nextBody, 200);
+      }),
+    );
+    expect(
+      await client.radio(const Track(
+        id: 'local:1',
+        title: 'x',
+        artist: 'y',
+        durationMs: 0,
+        provider: 'local',
+      )),
+      isNull,
+    );
+    expect(called, isFalse);
+    client.close();
   });
 }

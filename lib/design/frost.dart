@@ -5,14 +5,18 @@
 /// shape, each behind a RepaintBoundary, and all of them collapsing to a flat
 /// tint when the device asks for it. `BackdropFilter` costs a full-screen
 /// readback per unclipped use, which is why every one here is clipped.
+///
+/// The iOS style does not use these at all — its glass is liquidum's own
+/// (lib/design/ios_glass.dart), frosted straight over the scrolling pages
+/// with its face pinned — so FrostPane itself defers when that style is up.
 library;
 
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
-import '../design/motion.dart';
-
+import 'ios_glass.dart';
+import 'motion.dart';
 import 'theme.dart';
 import 'tokens.dart';
 
@@ -32,15 +36,20 @@ extension on FrostTier {
       };
 }
 
-/// Set to false on low-end devices (or when the user disables transparency) to
-/// swap every blur for an opaque tint. One switch, whole app.
+/// The quality of the frost, set at the app root. `blurEnabled` false swaps
+/// every blur for an opaque tint. One switch, whole app.
 class FrostQuality extends InheritedWidget {
-  const FrostQuality({super.key, required this.blurEnabled, required super.child});
+  const FrostQuality({
+    super.key,
+    required this.blurEnabled,
+    required super.child,
+  });
 
   final bool blurEnabled;
 
-  static bool of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<FrostQuality>()?.blurEnabled ?? true;
+  static FrostQuality of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<FrostQuality>() ??
+      const FrostQuality(blurEnabled: true, child: SizedBox());
 
   @override
   bool updateShouldNotify(FrostQuality oldWidget) =>
@@ -67,9 +76,19 @@ class FrostPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The iOS style's glass is liquidum's own, drawn from its own material
+    // with its own corner radius; the frost does not layer under it.
     final theme = SoraTheme.of(context);
+    if (theme.isIos) {
+      return IosGlassPanel(
+        radius: _cornerRadius(borderRadius),
+        padding: padding,
+        child: child,
+      );
+    }
     final c = theme.colors;
-    final blur = FrostQuality.of(context);
+    final quality = FrostQuality.of(context);
+    final blur = quality.blurEnabled;
 
     // Without blur the tint has to carry the separation on its own, so it goes
     // nearly opaque (the site does exactly this in its @supports fallback).
@@ -114,6 +133,12 @@ class FrostPane extends StatelessWidget {
   }
 }
 
+/// The single corner radius of a pane, for glass that takes a number.
+double _cornerRadius(BorderRadius r) {
+  final v = r.topLeft.x > 0 ? r.topLeft.x : r.bottomLeft.x;
+  return v > 0 ? v : 18;
+}
+
 /// The scrim behind an open sheet: a 3px blur and a wash, as `.scrim` does.
 class FrostScrim extends StatelessWidget {
   const FrostScrim({super.key, required this.opacity, this.onDismiss});
@@ -125,8 +150,12 @@ class FrostScrim extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (opacity <= 0.01) return const SizedBox.shrink();
-    final c = SoraTheme.of(context).colors;
-    final blur = FrostQuality.of(context);
+    final theme = SoraTheme.of(context);
+    final c = theme.colors;
+    // In the iOS style the scrim is a plain dim: the sheet above it is
+    // liquidum's own glass, and a second BackdropFilter underneath would make
+    // every drag frame blur the whole screen *twice*.
+    final blur = !theme.isIos && FrostQuality.of(context).blurEnabled;
 
     Widget layer = ColoredBox(
       color: c.surface.withValues(alpha: 0.55 * opacity),
@@ -208,9 +237,13 @@ class _GlassCardState extends State<GlassCard> with SingleTickerProviderStateMix
           child: Stack(
             children: [
               widget.child,
-              // The reflection. Repaint-isolated and pointer-transparent, so it
-              // never costs a layout pass.
-              if (!theme.reducedMotion)
+              // The reflection. Repaint-isolated and pointer-transparent, so
+              // it never costs a layout pass. Not in the iOS style: its
+              // surfaces are Glass, and a ShaderMask over glass is one of the
+              // things liquidum forbids — glass must paint into the root
+              // layer to read what is behind it — and the glass carries its
+              // own light already.
+              if (!theme.reducedMotion && !theme.isIos)
                 Positioned.fill(
                   child: IgnorePointer(
                     child: RepaintBoundary(

@@ -1,19 +1,25 @@
-/// The bottom navigation: four destinations, frosted, outside the scroll area.
+/// The bottom navigation: four destinations, outside the scroll area.
 ///
-/// The current destination is shown by weight, an accent rule and
-/// `aria-current`'s Flutter equivalent (`Semantics.selected`) — never colour
-/// alone.
+/// Paper keeps the frosted pill, with the current destination shown by
+/// weight, an accent rule and `aria-current`'s Flutter equivalent
+/// (`Semantics.selected`) — never colour alone. In the iOS style the bar is
+/// UIKit's own floating Liquid Glass tab bar (liquidum's `GlassTabBar`):
+/// the lens that lifts under the finger and slides across the tabs, and the
+/// glass that follows the style's light or dark face. The bar's own glyphs
+/// are SF Symbols 27 (flutter_sficon), as UIKit tints a plain icon: the bar
+/// tints whatever it is given, so the symbol is handed to it directly.
 library;
 
 import 'package:flutter/widgets.dart';
-
-import '../design/motion.dart';
+import 'package:flutter_sficon/flutter_sficon.dart';
+import 'package:liquidum/liquidum.dart';
 
 import '../design/frost.dart';
+import '../design/motion.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
 import 'icons.dart';
-import 'icons_extra.dart';
+import 'icons_extra.dart' show SoraIconsExtra;
 
 class SoraNavBar extends StatelessWidget {
   const SoraNavBar({super.key, required this.index, required this.onChanged});
@@ -28,9 +34,46 @@ class SoraNavBar extends StatelessWidget {
     (SoraIconsExtra.settings, 'Settings'),
   ];
 
+  void _select(int i) {
+    // Tapping the current tab re-selects it: the app pops that tab's stack.
+    onChanged(i);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = SoraTheme.of(context);
     final gutter = Space.gutter(MediaQuery.sizeOf(context).width);
+
+    if (theme.isIos) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(gutter, 0, gutter, Space.x3),
+        child: GlassTabBar(
+          items: [
+            for (final item in _items)
+              GlassTabItem(
+                // The iOS style's tab glyphs are SF Symbols 27
+                // (flutter_sficon), as UIKit tints a plain icon: the bar
+                // tints whatever it is given, so the symbol is handed to it
+                // directly.
+                icon: _tabIcon(context, item.$1),
+                label: item.$2,
+              ),
+          ],
+          selectedIndex: index,
+          onSelected: _select,
+          onReselected: (i) => _select(i),
+          // The bar keeps the style's own face — light in the light theme,
+          // dark in the dark — and never turns with what scrolls under it:
+          // the adaptive sampling UIKit's bars use is what made the bar's
+          // background flip light or dark as content passed beneath it. The
+          // pages it floats over still frost through it, so the content
+          // remains visible behind the bar.
+          adaptive: false,
+          brightness: theme.dark ? Brightness.dark : Brightness.light,
+        ),
+      );
+    }
+
     return Padding(
       padding: EdgeInsets.fromLTRB(gutter, 0, gutter, Space.x3),
       child: FrostPane(
@@ -54,6 +97,14 @@ class SoraNavBar extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Widget _tabIcon(BuildContext context, SoraIconData icon) {
+    // The bar tints a plain icon (as UIKit tints a template image), so the
+    // SF Symbol 27 glyph is handed to it directly rather than drawn by
+    // SoraIcon — the one place that bypasses SoraIcon's own tint logic.
+    final glyph = iosGlyphFor(icon);
+    return glyph != null ? SFIcon(glyph, fontSize: 24) : SoraIcon(icon, size: 24);
   }
 }
 

@@ -53,3 +53,4 @@ lib/bridge/frb_generated.web.dart
 rust/src/frb_generated.rs
 rust/src/frb_generated.io.rs
 rust/src/frb_generated.web.rs
+.vendored/

@@ -1,0 +1,221 @@
+# WORKLOAD.md — what is in flight, what is done, what is next
+
+Last updated: 2026-12-15, evening (the `flutter-rust-music` branch, second
+round).
+
+## This round's tasks (the user's five asks)
+
+| # | Task | Status | Where |
+|---|---|---|---|
+| 1 | iOS style: liquidum's Liquid Glass everywhere — nav bar, mini player, sheets, dialogs, popovers, icons, controls, interactions | **Done** | `lib/design/ios_glass.dart`, iOS branches in `FrostPane`/`SoraIcon`/`SoraSwitch`/`SegmentedChoice`/`SettingGroup`/`PressButton`/`SoraNavBar` (`GlassTabBar`) and the detail sheet (`showGlassSheet`); style picked in Settings > Appearance |
+| 2 | Settings persist across restarts | **Done** | `lib/state/settings_store.dart` (settings.json, coalesced writes), `SettingsController.restore/save`; read in `main()` before the first frame |
+| 3 | Night and Kintsugi styles removed; dark mode is a toggle inside what remains | **Done** | `ThemeMode { paper, ios }`, `SettingsController.dark`; old saved `night` maps to paper + dark |
+| 4 | Extensions install reworked — no direct-URL fields; repository link (GitHub page or registry URL, resolved as Mornye's Repo tab does) or a downloaded package file | **Done** | `registryCandidates` + `jsdelivrMirror` in `lib/net/extension_repo.dart`; `ExtensionsController.addRepository/installFromFile`; extensions screen rebuilt around the two ways in |
+| 5 | YouTube Music account: Google sign-in (accounts.google.com in a WebView, cookies kept), streams that play, history / liked songs / playlists | **Done** | `lib/net/ytm_auth.dart` (SAPISIDHASH + persistence), `lib/screens/ytm_signin_screen.dart`, `lib/screens/ytm_account_screen.dart`; ANDROID_MUSIC-with-cookies playback chain in `ProviderClient.resolve` (unauthenticated player is LOGIN_REQUIRED now); library parsers in `innertube.dart` |
+| 5b | CI compiles faster | **Done** | Gradle cache (`gradle/actions/setup-gradle`), pub cache keyed on pubspec.yaml, shared Rust cache prefix; Flutter pinned 3.50.x (liquidum needs 3.47+) |
+| 6 | Mornye's page switching and player expand/collapse in the Paper style | **Done** | fade-through tabs in `lib/app.dart` (`_Screens`), spring open/close of `PlayerSheet` (`SoraSprings`, `springTo` in `lib/design/motion.dart`) |
+| 7 | Tests | **Done** | `test/settings_persistence_test.dart`, `test/ytm_auth_test.dart`, `test/registry_location_test.dart`, `test/innertube_auth_test.dart`; kintsugi/liquid-glass tests removed with their features; shell test follows the dark-mode rename |
+| 8 | Docs | **Done** | This file, README, DESIGN, FEATURES, AGENTS.md (liquidum + Mornye GPL motion credits), NOTICE |
+
+## Why playback had to become signed-in
+
+Unauthenticated `player` calls on every InnerTube client — ANDROID_VR, IOS,
+ANDROID_MUSIC, WEB_REMIX, TVHTML5 — were probed live and all answer
+`LOGIN_REQUIRED` today ("Sign in to confirm you're not a bot"). Search and
+browse still work signed out, but the stream URLs do not. The account's
+cookies (with SAPISIDHASH `Authorization`) are what the ANDROID_MUSIC client
+needs to answer with direct audio URLs again, so the sign-in is also the
+playback fix: the resolve chain asks ANDROID_MUSIC and IOS with the session
+first and only then tries the no-login clients.
+
+## Verification
+
+- Rust: unchanged this round; `cd rust && cargo test`, clippy `-D warnings`.
+- Flutter: `flutter pub get && flutter analyze && flutter test` — 104 tests;
+  new deps: `liquidum ^1.1.0` (iOS style), `webview_flutter ^4.14.1`
+  (sign-in), `file_picker ^13.6.3` (install-from-file), `crypto ^3.0.6`
+  (SAPISIDHASH).
+- **CI run #52 on `flutter-rust-music` (9c631fe) is green end to end**: Rust
+  core, Flutter app (104 tests), Android build — arm64-v8a release APK,
+  10.2 MB, `libsora_core.so` verified inside, INTERNET permission now in the
+  generated release manifest. The fix cycle it took, for the record: the
+  manifest-permission sed had to stay on one YAML line; analyze then caught
+  the file_picker 13.x API change, the RepeatMode name clash with Flutter
+  3.50's widgets, two apostrophes, and a few unused imports; the settings
+  store's coalesced writes needed real completion semantics before the
+  persistence test could await them; the release lint on
+  webview_flutter_android crashed under JDK 17 (it calls a Java 21 API), so
+  the Android job runs JDK 21 and skips `lintVital` on plugin modules.
+
+## Known gaps (next up, in order)
+
+1. `flutter_rust_bridge_codegen generate` still not run in CI — builds use the
+   in-memory fallback core; extensions therefore need the native lib, which
+   the APK does bundle (`libsora_core.so`).
+2. `audio_service` declared but not connected — no notification controls.
+3. The YouTube Music account's playlists open, but songs are not yet "saved"
+   back to the account (no like/rate action on the player).
+4. JioSaavn / Navidrome request builders.
+5. Watch-next autoplay on queue end (the radio queue exists; auto-extend does
+   not).
+6. Downloads / offline pinning of remote tracks.
+
+## The one design rule to keep
+
+Any new style must be a full alternative with its own tokens, shape language
+and icon family (Paper has its drafting set, iOS has SF Symbols 27), asserted by
+tests — never a palette swap of Paper. The rule is in AGENTS.md and
+DESIGN.md.
+
+---
+
+# Round three — the iOS style's light face, its icons, and its speed
+
+Last updated: 2026-12-15, night. Filed after the user ran round two's build:
+iOS style in light mode was near-unreadable, the icons were tofu boxes, the
+popups were as bad, and the app lagged. Five asks, all addressed here.
+
+| # | Ask | Diagnosis | Fix |
+|---|---|---|---|
+| 1 | Light mode is bad; icons don't render; use iOS 27 icons (a community pack) | Two root causes, not styling. (a) Every iOS-style icon was `Icon(CupertinoIcons.x)` — but `cupertino_icons` was never a dependency and `uses-material-design: false`, so the Cupertino icon font was never in the APK: every glyph drew as tofu. (b) liquidum's glass follows the *system* appearance by default; a light app on a dark-mode phone rendered dark charcoal glass under light-mode ink — the whole look the screenshots showed. | (a) Icons are now SF Symbols 27 — iOS 27's own set — via the community pack **flutter_sficon** (`pub.dev/packages/flutter_sficon`, Apache-2.0): tree-shakable *vector* icons, no font to bundle, nothing can render as tofu. `lib/ui/icons.dart` swaps the glyph map; the tab bar hands the symbols to `GlassTabBar` directly. (b) Every `Glass` the app creates is pinned to the style's own face (`Glass(brightness:)`); sheets/alerts/popovers — glass the app does *not* create — get their content re-skinned by `IosSheetFace` (on `GlassBrightness`) to the face that glass actually took. The status bar follows the app's face too (`AnnotatedRegion<SystemUiOverlayStyle>`; the white clock digits on the light background are gone). iOS label/secondary/tertiary inks lifted (0x99→0xA8, 0x4D→0x66) for the sizes this app sets them at. |
+| 2 | Liquid glass tuning with live previews, exactly like Mornye's settings | Mornye's appearance page renders a mini scene of the app's own components over a sample backdrop, live. | Settings > Appearance > **Liquid glass** (iOS style only): a live preview card — the featured release's mini player and a transport row of round glass over a dense cover-colour gradient, all the app's real `IosGlassPanel` surfaces — plus tint swatches (Default/Blue/Teal/Amber/Rose/Graphite), tint-strength and corner-radius `GlassSlider`s. Every change rides `SoraTheme` (tint, tintStrength, radiusScale), applied once in `IosGlassPanel`, so the whole app retints as the slider moves. |
+| 3 | The app lags | Three measurable costs: every glass piece read the screen *separately* for its frost; the waveform's ticker `setState`d per frame (60–120Hz) for a 0.06Hz wave; and the sheet's scrim blurred the whole screen *under* the glass sheet that was already frosted. Two liquidum-doc rules were also being broken: the mini pill's glass sat under an `Opacity`, and the cards' sheen wrapped glass in a `ShaderMask` — both break glass's root-layer painting. | (1) The pages are wrapped in `GlassBackdrop` (liquidum's own mechanism: *all* glass over one backdrop reads the screen once — "keeps a page with many glass smooth"). (2) The waveform repaints at 30Hz, more than the motion needs. (3) The scrim is a plain dim in the iOS style — no second blur under the sheet. (4) The mini pill shows/hides instead of fading under iOS (no `Opacity` over glass); the cards' sheen is skipped there (no `ShaderMask` over glass). |
+| 4 | Everything else in light mode | — | Covered by 1b and 1d above: pinned glass faces, face-following popup ink, status bar, stronger inks. |
+
+New dependency: `flutter_sficon ^2.0.0` (SF Symbols 27, Apache-2.0 — NOTICE
+updated). No Rust changes. Settings schema gained `glassTint`,
+`glassTintStrength`, `glassRadiusScale` — old files restore with the default
+(untinted, ×1.00) glass; the persistence test still passes untouched.
+
+## Known gaps (carried)
+
+The six gaps below the fold above still stand, in that order.
+
+## Verification (round three)
+
+- flutter analyze caught two things on the first push, both in the new icon
+  code, both fixed on the follow-up commit: `SFIcon` takes an **IconData** —
+  the flutter_sficon constants are IconData the package renders as vectors —
+  so the glyph map carries IconData, not dynamic; and SF Symbols' broadcast
+  symbol is really `antenna.radiowaves.left.and.right` (`sf_…left_and_right`)
+  — the plain `.left.right` form does not exist. Every other symbol name in
+  the map was confirmed against the package source before the second push.
+- **CI run on 884bf6c is green end to end**: Rust core, Flutter app (analyze +
+  tests), Android build. Both pushes' runs on the branch — 49556360050 and
+  49556379713 — completed successfully.
+- Every liquidum API this round adds was verified against the package source
+  (Glass's `brightness`/`tint`/`radius`, `GlassBackdrop`, `GlassBrightness`
+  as `ValueWidgetBuilder<double>`, `GlassSlider`'s 0–1 defaults,
+  `showGlassSheet`'s detents) rather than assumed.
+
+---
+
+# Round four — the settings page's speed, the standing glass's colour, Mornye's bounce, and the extensions' two ways in
+
+Last updated: 2026-12-15, night. Filed after the user ran round three's
+build: the settings page still crawled in the iOS style, the nav bar's and
+mini player's background colour changed as the page scrolled, there was no
+bounce in the page scroll, and extensions still would not install by link or
+by file.
+
+| # | Ask | Diagnosis | Fix |
+|---|---|---|---|
+| 1 | The settings page is extremely laggy in the iOS style | Two standing costs. (a) `GlassTabBar` samples the backdrop under it every 50ms — and the sample area's luma changes as the list scrolls, so the shared `GlassBackdrop` snapshot was re-drawn and read back every 50ms on every screen of the app, scrolling or not. (b) Every `SettingGroup` was a `Glass` panel; glass in a scrolling list re-frosts every frame, and a settings page carries ~7 of them plus a dozen glass switches and sliders. | (a) The standing glass no longer reads the pages at all: a **constant band** of the theme's own surface — the strip the mini player and nav bar sit in — is the glass's own `GlassBackdrop` (lib/app.dart). Its content never changes, so its snapshot is drawn once and cached: the 50ms read-back churn is gone entirely, on every screen. (b) In the iOS style a `SettingGroup` is now an opaque card, as UIKit's own settings lists draw them — glass belongs to the bars and sheets, not to a scrolling list. The Liquid glass corner-radius setting still shapes the card. The controls stay glass (a switch's lens is a small, cheap raster pass). |
+| 2 | The nav bar's and mini player's background colour changes when the page scrolls; it should be constant per theme | liquidum's UIKit behaviour, working as designed: glass up to 64pt follows what is behind it — `GlassTabBar` adapts its face (and its colour inputs) to the backdrop's luminance, and `Glass(brightness:)` pins the face but not the colour inputs. The pill's and bar's zone read the *scrolling pages*. | The constant band (above) is what both read now: constant colour in the light theme, constant in the dark, whatever scrolls past. The tab bar is also pinned (`adaptive: false`) so its face never flips, and the mini player's glass was already pinned. The band exists in both styles: Paper's frost frosts it just the same. |
+| 3 | Bounce physics in the page scroll, dynamic by scroll speed, like Mornye | Mornye's own physics (`lib/theme/app_scroll_physics.dart`, GPL-3.0): Android's glide between the ends of a list, handing the velocity it still carries into the bounce's spring at the end — so a slow flick nudges the edge and a fast one rides deep into it. | Ported to `lib/design/scroll_physics.dart` (`GlideBounceScrollPhysics` + the glide-then-bounce simulation; NOTICE credited) and applied app-wide through `WidgetsApp`'s `scrollBehavior` (`SoraScrollBehavior`), so every page and every pushed screen glides and bounces. Under reduced motion the bounce is dropped. The poster shelves keep their snap physics. |
+| 4 | Extensions still cannot be added — links do not work, and the file manager will not select the file | (a) The link parser required the exact `https://github.com/` prefix, but the screen's own example shows the bare `github.com/...` form — a scheme-less paste died as "not a URL". (b) `FilePicker.pickFiles(type: custom, allowedExtensions: [.mornye-ext, .sflx, ...])`: Android's file manager greys out files whose extension it cannot map to a MIME type — `.mornye-ext` and `.sflx` — so every package was unselectable. (c) raw.githubusercontent.com (and jsDelivr after it) is unreachable on some networks, and there was no third host. | (a) `normalizeRepositoryInput`: `github.com/o/r` and `www.github.com/o/r` get their scheme and lose the `www.`. (b) The picker is `FileType.any` — anything can be chosen; the package is validated when opened (`_unpack` demands a zip with a manifest and a script). (c) A third host in the chain: api.github.com's contents endpoint (`githubApiTwin`), for both the registry and the package bytes — a different host with different DNS from both of the first two. |
+
+New files: `lib/design/scroll_physics.dart`, `test/scroll_physics_test.dart`,
+`test/ios_shell_test.dart`. No new dependencies; no Rust changes; the
+settings schema is untouched.
+
+## Known gaps (carried)
+
+The six gaps under the fold above round two still stand, in that order.
+
+## Verification (round four)
+
+- The Mornye physics port is line-faithful to
+  `lib/theme/app_scroll_physics.dart` (verified against the cloned source),
+  and its behaviour is asserted: a flick glides and settles inside the ends;
+  the list bounces past its end and springs back; a four-times-faster flick
+  bounces at least half again as deep.
+- The band is asserted by `test/ios_shell_test.dart`: it exists, in the
+  theme's own surface colour, tall enough for the standing glass's zone, and
+  it — not the pages — is the `GlassBackdrop` in the iOS shell.
+- The link normalization and the api.github.com twin are asserted in
+  `test/registry_location_test.dart`. CI runs analyze and the whole suite
+  again; watch the run before calling this round done.
+
+## Verification (round four, addendum)
+
+- The first push's analyze failed on two of mine: `WidgetsApp` has no
+  `scrollBehavior` parameter (that is MaterialApp's) — the scrolling is
+  configured by a `ScrollConfiguration` wrapping it instead — and the
+  awaited `_adopted` returns. Fixed on the follow-up, with a stray
+  unterminated comment that had slipped into app.dart after that.
+- The deeper-bounce test then measured what the finger's drag bought, not
+  the fling's speed (both flicks rode the same 300px drag into the end, so
+  the depths differed by only 1.26x). It now parks the list inside its
+  ends and flings back toward the top, so the release happens in range and
+  the glide alone hands its speed into the bounce.
+- The iOS shell test surfaced a real bug, found by the crash it threw:
+  `RenderIndexedStack` does not implement `paintsChild`, so liquidum's
+  "is it drawn" walk read the hidden settings page as drawn, and the glass
+  on it (the Liquid-glass preview card) kept sampling a backdrop that had
+  never painted — a null layer on every 50ms read. On the device that is a
+  silent error and a wasted sample; in the test it failed outright. The
+  pages of the tabs not shown are now `Offstage` (`RenderOffstage` answers
+  `paintsChild` correctly), so the hidden page's glass sleeps.
+
+- **CI run on 4620560 is green end to end**: Rust core, Flutter app (analyze +
+  112 tests), Android build — arm64-v8a release APK, 10.3 MB, with the core
+  verified inside. The fix cycle: WidgetsApp's scrollBehavior, the awaited
+  adoptions, the stray comment, then the Offstage fix and the truer bounce
+  measurement.
+
+## Round five: the glass sees through again, the plugins answer, the settings card glows
+
+What the device showed after round four, and what this round does about it:
+
+- **The content no longer showed behind the navigation bar and the mini
+  player.** The constant band round four put under them was an opaque strip,
+  which hid the scrolling pages from the glass. It is gone: the standing
+  glass frosts the pages themselves again (content visible through the
+  blur), while each surface's *face* stays pinned to the style's own light
+  or dark one (`adaptive: false`), so the bar's colour is constant per
+  theme — the two asks meet: see-through glass, constant colour.
+- **An extension installed from a file did nothing.** It never could: the
+  plugin loaded but nothing called it, and its `http`/`fetch` calls were
+  queued forever (the runtime had no way for Dart to answer them, and the
+  host returned the reply as a JSON string where Mornye's prelude expects
+  an object). This round builds the missing half:
+  - the runtime answers a request **by its content** — a replay of the
+    provider call is served from the answered store — and hands the reply
+    over as Mornye's own host does (status/headers/body, a byte array on
+    the `fetch` path, with `decodeBuffer`/`parseJSONBuffer` to read it);
+  - `ext_pending_requests` reports only the still-unanswered, each with
+    its log index, and the new `ext_reply` answers them;
+  - a Dart pump replays the call, sending each pending request over the
+    platform HTTP client, until it stops asking for new network;
+  - the plugin's `searchTracks` joins the app's search results
+    (`ext:<slug>:<id>` tracks), and the player asks its plugin for the
+    stream (`getTrack` → `external_urls`/`preview_url`).
+- **The settings layout**: the old glass card is back as it looked but not
+  as it cost — opaque, with the Liquid Glass corner radius and, on by
+  default, the glow (a luminous rim and the soft outer light), and a new
+  **Glow** toggle (Settings > Appearance > Liquid glass > Glow) to turn
+  that glow off for the flat card. No backdrop glass is rendered behind
+  the list; it was invisible there and it is what made the page crawl.
+
+Tests: the replay protocol in `rust/src/extensions/runtime.rs` (queued →
+answered → replayed search completes), the glow toggle in the settings
+persistence round trip, and the iOS shell test now asserting the band is
+*gone* and the pages sit under the standing glass. CI runs the rest.
+
+## Verification (round five, first fix cycle)
+
+- Clippy: `RequestKey` was private under the public `HostState::answered` —
+  it is public now (with its own doc note). The Rust tests had already
+  passed on the failing run, including the new replay-protocol test.
+- Analyze: `utf8.decode` takes `allowMalformed`, not `allowInvalid`. Fixed.
