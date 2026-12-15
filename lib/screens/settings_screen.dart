@@ -54,6 +54,27 @@ class SettingsScreen extends StatelessWidget {
             title: 'Appearance',
             note: 'Reduce motion also follows the system setting.',
             children: [
+              const SettingRow(
+                label: 'Style',
+                description: 'Paper, the night edition, or Cymatic: slate and sand, '
+                    'drawn like sound settling on a plate.',
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: Space.x3),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SegmentedChoice<ThemeMode>(
+                    value: settings.mode,
+                    options: const [
+                      (ThemeMode.light, 'Paper'),
+                      (ThemeMode.night, 'Night'),
+                      (ThemeMode.cymatic, 'Cymatic'),
+                    ],
+                    onChanged: settings.setMode,
+                    semanticLabel: 'Style',
+                  ),
+                ),
+              ),
               SettingRow(
                 icon: SoraIcons.theme,
                 label: 'Night edition',

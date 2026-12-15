@@ -89,9 +89,7 @@ class _SoraAppState extends State<SoraApp> {
       animation: _settings,
       builder: (context, _) {
         final media = MediaQuery.of(context);
-        final colors = _settings.mode == ThemeMode.light
-            ? SoraColors.light
-            : SoraColors.night;
+        final colors = SoraColors.forMode(_settings.mode);
 
         return SoraTheme(
           colors: colors,

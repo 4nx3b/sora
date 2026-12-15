@@ -49,9 +49,9 @@ class HomeScreen extends StatelessWidget {
                   ),
                   _IconControl(
                     icon: SoraIcons.theme,
-                    label: settings.mode == ThemeMode.light
-                        ? 'Switch to the night theme'
-                        : 'Switch to the light theme',
+                    label: settings.mode == ThemeMode.night
+                        ? 'Switch to the light theme'
+                        : 'Switch to the night theme',
                     onPressed: settings.toggleTheme,
                   ),
                 ],

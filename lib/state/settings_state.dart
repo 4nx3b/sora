@@ -56,8 +56,16 @@ class SettingsController extends ChangeNotifier {
   int _cacheUsedBytes = 0;
   int get cacheUsedBytes => _cacheUsedBytes;
 
+  /// Night edition on/off; from Cymatic it goes to night.
   void toggleTheme() {
-    _mode = _mode == ThemeMode.light ? ThemeMode.night : ThemeMode.light;
+    _mode = _mode == ThemeMode.night ? ThemeMode.light : ThemeMode.night;
+    notifyListeners();
+  }
+
+  /// Paper, Night or Cymatic (Settings > Appearance > Style).
+  void setMode(ThemeMode mode) {
+    if (_mode == mode) return;
+    _mode = mode;
     notifyListeners();
   }
 

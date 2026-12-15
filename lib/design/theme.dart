@@ -10,7 +10,8 @@ import 'package:flutter/widgets.dart';
 
 import 'tokens.dart';
 
-enum ThemeMode { light, night }
+/// Paper (light), the night edition, and Cymatic (see DESIGN.md).
+enum ThemeMode { light, night, cymatic }
 
 @immutable
 class SoraColors {
@@ -95,6 +96,29 @@ class SoraColors {
     focus: Palette.paper,
     shadowInk: Color(0xFF000000),
   );
+
+  static const cymatic = SoraColors(
+    surface: CymaticPalette.slate,
+    surfaceRaised: CymaticPalette.slateRaised,
+    surfaceSunk: CymaticPalette.slateSunk,
+    text: CymaticPalette.sand,
+    text2: CymaticPalette.sandSoft,
+    text3: CymaticPalette.ash,
+    border: CymaticPalette.node,
+    borderStrong: CymaticPalette.nodeStrong,
+    accent: CymaticPalette.mineral,
+    accentText: CymaticPalette.mineralInk,
+    accentWash: CymaticPalette.mineralWash,
+    ok: CymaticPalette.lichen,
+    focus: CymaticPalette.mineralInk,
+    shadowInk: Color(0xFF000000),
+  );
+
+  static SoraColors forMode(ThemeMode mode) => switch (mode) {
+        ThemeMode.light => light,
+        ThemeMode.night => night,
+        ThemeMode.cymatic => cymatic,
+      };
 
   /// Interpolated so a theme change can be animated rather than cut.
   static SoraColors lerp(SoraColors a, SoraColors b, double t) => SoraColors(
