@@ -547,8 +547,7 @@ pub fn ttml_to_lrc(ttml: &str) -> String {
         };
         let attr_pos = body
             .find(&format!("begin=\"{}\"", begin_attr.as_deref().unwrap_or_default()))
-            .map(|p| p + begin_attr.as_deref().unwrap_or_default().len())
-            .unwrap_or(0);
+            .map_or(0, |p| p + begin_attr.as_deref().unwrap_or_default().len());
         let text_start = match body[attr_pos..].find('>') {
             Some(g) => attr_pos + g + 1,
             None => continue,
@@ -774,14 +773,14 @@ impl SimpMusic {
         }
     }
 
-    /// The lyric row: `syncedLyrics` (LRC) or `plainLyric`, whichever is there.
+    /// The lyric row: `syncedLyrics` (LRC, as served) or `plainLyric`,
+    /// whichever is there.
     pub fn parse_lyrics(&self, json: &str) -> Option<String> {
         let root: serde_json::Value = serde_json::from_str(json).ok()?;
         let empty = serde_json::Value::Array(Vec::new());
         let row = root.get("data").unwrap_or(&empty).as_array()?.first()?;
         if let Some(lrc) = row.get("syncedLyrics").and_then(|l| l.as_str()) {
-            let lrc = lrc.trim();
-            if !lrc.is_empty() {
+            if !lrc.trim().is_empty() {
                 return Some(lrc.to_string());
             }
         }

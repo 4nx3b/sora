@@ -67,6 +67,7 @@ Future<void> showAlbumDetail(
     } finally {
       client.close();
     }
+    if (!context.mounted) return;
   }
 
   return _show(

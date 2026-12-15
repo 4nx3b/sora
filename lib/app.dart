@@ -18,6 +18,7 @@ import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter/widgets.dart';
 
 import 'audio/audio_sink.dart';
+import 'bridge/sora_core.dart';
 import 'data/sample_catalogue.dart' as catalogue;
 import 'design/frost.dart';
 import 'design/motion.dart';
