@@ -779,10 +779,10 @@ impl SimpMusic {
         let root: serde_json::Value = serde_json::from_str(json).ok()?;
         let empty = serde_json::Value::Array(Vec::new());
         let row = root.get("data").unwrap_or(&empty).as_array()?.first()?;
-        if let Some(lrc) = row.get("syncedLyrics").and_then(|l| l.as_str()) {
-            if !lrc.trim().is_empty() {
-                return Some(lrc.to_string());
-            }
+        if let Some(lrc) = row.get("syncedLyrics").and_then(|l| l.as_str())
+            && !lrc.trim().is_empty()
+        {
+            return Some(lrc.to_string());
         }
         let plain = row
             .get("plainLyric")
