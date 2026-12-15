@@ -253,6 +253,7 @@ class SoraIcon extends StatelessWidget {
     final c = color ?? DefaultTextStyle.of(context).style.color ?? const Color(0xFF14130F);
     final theme = SoraTheme.maybeOf(context);
     // SF Symbols 27 when the iOS style is up; the drafting set otherwise.
+    // The symbol constants are IconData the package renders as vectors.
     if (theme != null && theme.isIos) {
       final glyph = _iosGlyphs[icon];
       if (glyph != null) {
@@ -280,13 +281,13 @@ class SoraIcon extends StatelessWidget {
 /// SF Symbols 27 for one of the app's icons, or null when there is no
 /// mapping. Controls that need the raw symbol in the iOS style (the tab
 /// bar's own icons, for instance) look it up here.
-dynamic iosGlyphFor(SoraIconData icon) => _iosGlyphs[icon];
+IconData? iosGlyphFor(SoraIconData icon) => _iosGlyphs[icon];
 
 /// SF Symbols 27 — iOS 27's own glyphs, from flutter_sficon — keyed by the
 /// icon instance (identity — SoraIconData defines no ==). In the iOS style
 /// these are drawn instead of the drafting set, so even the icons are the
 /// platform's own, at the same size the drafting glyph would have drawn.
-final Map<Object, dynamic> _iosGlyphs = {
+final Map<Object, IconData> _iosGlyphs = {
   SoraIcons.play: SFIcons.sf_play_fill,
   SoraIcons.pause: SFIcons.sf_pause_fill,
   SoraIcons.skipNext: SFIcons.sf_forward_fill,
@@ -310,7 +311,7 @@ final Map<Object, dynamic> _iosGlyphs = {
   SoraIconsExtra.album: SFIcons.sf_music_note,
   SoraIconsExtra.download: SFIcons.sf_arrow_down_circle,
   SoraIconsExtra.storage: SFIcons.sf_cloud_fill,
-  SoraIconsExtra.providers: SFIcons.sf_antenna_radiowaves_left_right,
+  SoraIconsExtra.providers: SFIcons.sf_antenna_radiowaves_left_and_right,
   SoraIconsExtra.info: SFIcons.sf_info_circle,
   SoraIconsExtra.history: SFIcons.sf_clock_fill,
   SoraIconsExtra.heart: SFIcons.sf_heart_fill,
