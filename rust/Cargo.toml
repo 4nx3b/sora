@@ -1,8 +1,10 @@
 [package]
 name = "sora_core"
 version = "0.1.0"
-edition = "2021"
-rust-version = "1.77"
+# Edition 2024 / 1.99 to match mornyeapp/Mornye, whose copied extension code
+# (rust/src/extensions) uses let chains.
+edition = "2024"
+rust-version = "1.99"
 description = "Sora music core: providers, search, stream resolution, queue, cache and lyrics. All heavy work lives here."
 license = "GPL-3.0-or-later"
 
@@ -18,6 +20,10 @@ anyhow = "1"
 thiserror = "2"
 parking_lot = "0.12"
 lru = "0.12"
+# Used by the URL parser copied from Mornye (rust/src/extensions/url.rs),
+# at the versions Mornye's workspace pins.
+http = "1.4"
+url = "2.5"
 
 [dev-dependencies]
 

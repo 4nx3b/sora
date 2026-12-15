@@ -10,6 +10,8 @@
 
 pub mod api;
 pub mod cache;
+/// Mornye's extension (plugin) system; see NOTICE.
+pub mod extensions;
 pub mod lyrics;
 pub mod models;
 pub mod providers;

@@ -199,10 +199,10 @@ fn format_from_json(f: &serde_json::Value) -> Option<AudioFormat> {
 fn collect_renderers(v: &serde_json::Value, out: &mut Vec<Track>) {
     match v {
         serde_json::Value::Object(map) => {
-            if let Some(r) = map.get("musicResponsiveListItemRenderer") {
-                if let Some(t) = track_from_renderer(r) {
-                    out.push(t);
-                }
+            if let Some(r) = map.get("musicResponsiveListItemRenderer")
+                && let Some(t) = track_from_renderer(r)
+            {
+                out.push(t);
             }
             for (_, child) in map {
                 collect_renderers(child, out);

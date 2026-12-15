@@ -54,12 +54,11 @@ pub struct History {
 impl History {
     /// Returns false when the listen was folded into the previous one.
     pub fn record(&mut self, track: Track, played_at_ms: u64) -> bool {
-        if let Some(last) = self.entries.front() {
-            if last.track.id == track.id
-                && played_at_ms.saturating_sub(last.played_at_ms) < REPEAT_WINDOW_MS
-            {
-                return false;
-            }
+        if let Some(last) = self.entries.front()
+            && last.track.id == track.id
+            && played_at_ms.saturating_sub(last.played_at_ms) < REPEAT_WINDOW_MS
+        {
+            return false;
         }
         self.entries.push_front(HistoryEntry {
             track,
