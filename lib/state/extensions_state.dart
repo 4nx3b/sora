@@ -195,7 +195,7 @@ class ExtensionsController extends ChangeNotifier {
           final body = await _get(candidate);
           final registry = parseRegistry(body!);
           if (registry.entries.isNotEmpty) {
-            return _adopted(repoUrl, registry);
+            return await _adopted(repoUrl, registry);
           }
           lastError = FormatException(
               '$candidate has no installable extensions');
@@ -209,7 +209,7 @@ class ExtensionsController extends ChangeNotifier {
       // host with different DNS from both of the candidates above.
       final viaApi = await _registryViaGithubApi(candidates.first);
       if (viaApi != null && viaApi.entries.isNotEmpty) {
-        return _adopted(repoUrl, viaApi);
+        return await _adopted(repoUrl, viaApi);
       }
       _error = 'Repository failed: $lastError';
       return null;

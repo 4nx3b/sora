@@ -137,59 +137,65 @@ class _SoraAppState extends State<SoraApp> {
             child: Builder(
               builder: (context) {
                 final theme = SoraTheme.of(context);
-                return WidgetsApp(
-                  title: 'Sora',
-                  color: colors.surface,
-                  navigatorKey: _navigator,
-                  // Mornye's scrolling on every page: the glide between the
-                  // ends, the bounce at them (lib/design/scroll_physics.dart).
-                  scrollBehavior: SoraScrollBehavior(
+                // Mornye's scrolling on every page — home, search, library,
+                settings and the screens they push: the glide between the
+                ends, the bounce at them (lib/design/scroll_physics.dart).
+                // WidgetsApp takes no scrollBehavior of its own (that is
+                // MaterialApp's), so the configuration wraps it.
+                return ScrollConfiguration(
+                  behavior: SoraScrollBehavior(
                     reducedMotion: theme.reducedMotion,
                   ),
-                  // No Material/Cupertino: the design system supplies every
-                  // surface, so the app is built on WidgetsApp directly.
-                  textStyle: theme.type.md,
-                  // The status bar's ink follows the style's face, not the
-                  // system's: a light app on a dark phone would otherwise
-                  // show white clock digits on the light background.
-                  builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
-                    value: _settings.dark
-                        ? SystemUiOverlayStyle.light
-                        : SystemUiOverlayStyle.dark,
-                    child: child ?? const SizedBox.shrink(),
-                  ),
-                  pageRouteBuilder: <T>(settings, builder) =>
-                      PageRouteBuilder<T>(
-                    settings: settings,
-                    pageBuilder: (context, animation, secondary) =>
-                        builder(context),
-                    transitionsBuilder:
-                        (context, animation, secondary, child) {
-                      if (SoraTheme.of(context).reducedMotion) return child;
-                      final curved = CurvedAnimation(
-                        parent: animation,
-                        curve: Motion.ease,
-                      );
-                      return FadeTransition(
-                        opacity: curved,
-                        child: SlideTransition(
-                          position: Tween(
-                            begin: Offset(0, theme.isIos ? 0.03 : 0.02),
-                            end: Offset.zero,
-                          ).animate(curved),
-                          child: child,
-                        ),
-                      );
-                    },
-                    transitionDuration: theme.motion(Motion.swap),
-                    reverseTransitionDuration: theme.motion(Motion.d3),
-                  ),
-                  home: _Shell(
-                    tab: _tab,
-                    player: _player,
-                    settings: _settings,
-                    homeFeed: widget.homeFeed,
-                    onSelectTab: _selectTab,
+                  child: WidgetsApp(
+                    title: 'Sora',
+                    color: colors.surface,
+                    navigatorKey: _navigator,
+                    // No Material/Cupertino: the design system supplies every
+                    // surface, so the app is built on WidgetsApp directly.
+                    textStyle: theme.type.md,
+                    // The status bar's ink follows the style's face, not the
+                    // system's: a light app on a dark phone would otherwise
+                    // show white clock digits on the light background.
+                    builder: (context, child) =>
+                        AnnotatedRegion<SystemUiOverlayStyle>(
+                      value: _settings.dark
+                          ? SystemUiOverlayStyle.light
+                          : SystemUiOverlayStyle.dark,
+                      child: child ?? const SizedBox.shrink(),
+                    ),
+                    pageRouteBuilder: <T>(settings, builder) =>
+                        PageRouteBuilder<T>(
+                      settings: settings,
+                      pageBuilder: (context, animation, secondary) =>
+                          builder(context),
+                      transitionsBuilder:
+                          (context, animation, secondary, child) {
+                        if (SoraTheme.of(context).reducedMotion) return child;
+                        final curved = CurvedAnimation(
+                          parent: animation,
+                          curve: Motion.ease,
+                        );
+                        return FadeTransition(
+                          opacity: curved,
+                          child: SlideTransition(
+                            position: Tween(
+                              begin: Offset(0, theme.isIos ? 0.03 : 0.02),
+                              end: Offset.zero,
+                            ).animate(curved),
+                            child: child,
+                          ),
+                        );
+                      },
+                      transitionDuration: theme.motion(Motion.swap),
+                      reverseTransitionDuration: theme.motion(Motion.d3),
+                    ),
+                    home: _Shell(
+                      tab: _tab,
+                      player: _player,
+                      settings: _settings,
+                      homeFeed: widget.homeFeed,
+                      onSelectTab: _selectTab,
+                    ),
                   ),
                 );
               },

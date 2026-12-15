@@ -543,7 +543,7 @@ class GlassPreviewCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = SoraTheme.of(context);
     final c = theme.colors;
-    final track = catalogue.featured;
+    const track = catalogue.featured;
 
     return ExcludeSemantics(
       child: IgnorePointer(
