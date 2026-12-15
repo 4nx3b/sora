@@ -146,3 +146,24 @@ The six gaps under the fold above round two still stand, in that order.
 - The link normalization and the api.github.com twin are asserted in
   `test/registry_location_test.dart`. CI runs analyze and the whole suite
   again; watch the run before calling this round done.
+
+## Verification (round four, addendum)
+
+- The first push's analyze failed on two of mine: `WidgetsApp` has no
+  `scrollBehavior` parameter (that is MaterialApp's) — the scrolling is
+  configured by a `ScrollConfiguration` wrapping it instead — and the
+  awaited `_adopted` returns. Fixed on the follow-up, with a stray
+  unterminated comment that had slipped into app.dart after that.
+- The deeper-bounce test then measured what the finger's drag bought, not
+  the fling's speed (both flicks rode the same 300px drag into the end, so
+  the depths differed by only 1.26x). It now parks the list inside its
+  ends and flings back toward the top, so the release happens in range and
+  the glide alone hands its speed into the bounce.
+- The iOS shell test surfaced a real bug, found by the crash it threw:
+  `RenderIndexedStack` does not implement `paintsChild`, so liquidum's
+  "is it drawn" walk read the hidden settings page as drawn, and the glass
+  on it (the Liquid-glass preview card) kept sampling a backdrop that had
+  never painted — a null layer on every 50ms read. On the device that is a
+  silent error and a wasted sample; in the test it failed outright. The
+  pages of the tabs not shown are now `Offstage` (`RenderOffstage` answers
+  `paintsChild` correctly), so the hidden page's glass sleeps.

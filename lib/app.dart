@@ -375,7 +375,7 @@ class _ScreensState extends State<_Screens>
       });
   }
 
-  /// The tab the IndexedStack is showing (not the one it is fading toward).
+  /// The tab the stack is showing (not the one it is fading toward).
   int _shown = 0;
 
   @override
@@ -389,16 +389,38 @@ class _ScreensState extends State<_Screens>
           opacity: t,
           child: Transform.scale(
             scale: scale,
-            child: IndexedStack(
-              index: _shown,
+            // The pages of the tabs not shown are Offstage, not merely not
+            // painted by an IndexedStack: RenderIndexedStack does not
+            // implement `paintsChild`, so liquidum's "is it drawn" walk
+            // (glass sampling what a backdrop holds) read the hidden page as
+            // drawn, and the glass on it kept sampling a backdrop that had
+            // never painted — a null layer on every 50ms read, on the
+            // device a silent error and here a failed test. `Offstage`
+            // answers `paintsChild` correctly, so the hidden page's glass
+            // sleeps.
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                HomeScreen(
-                    player: widget.player,
-                    settings: widget.settings,
-                    autoFeed: widget.homeFeed),
-                SearchScreen(player: widget.player),
-                LibraryScreen(player: widget.player),
-                SettingsScreen(settings: widget.settings, player: widget.player),
+                Offstage(
+                  offstage: _shown != 0,
+                  child: HomeScreen(
+                      player: widget.player,
+                      settings: widget.settings,
+                      autoFeed: widget.homeFeed),
+                ),
+                Offstage(
+                  offstage: _shown != 1,
+                  child: SearchScreen(player: widget.player),
+                ),
+                Offstage(
+                  offstage: _shown != 2,
+                  child: LibraryScreen(player: widget.player),
+                ),
+                Offstage(
+                  offstage: _shown != 3,
+                  child: SettingsScreen(
+                      settings: widget.settings, player: widget.player),
+                ),
               ],
             ),
           ),

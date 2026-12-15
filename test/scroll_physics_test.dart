@@ -92,7 +92,14 @@ void main() {
   testWidgets('a faster flick bounces deeper past the end', (tester) async {
     Future<double> deepest(double speed) async {
       await tester.pumpWidget(_list());
-      await tester.fling(find.byType(ListView), const Offset(0, 300), speed);
+      // Park the list inside its ends, past the top…
+      await tester.drag(find.byType(ListView), const Offset(0, -90));
+      await tester.pump(const Duration(milliseconds: 100));
+      // …then fling back toward the top: released in range, the glide runs
+      // to the list's end and hands what speed it still carries into the
+      // bounce — so what is measured is the bounce the fling's speed
+      // bought, not the finger's drag.
+      await tester.fling(find.byType(ListView), const Offset(0, 60), speed);
       var deepest = 0.0;
       for (var i = 0; i < 30; i++) {
         await tester.pump(const Duration(milliseconds: 16));
@@ -105,8 +112,9 @@ void main() {
     final slow = await deepest(600);
     final fast = await deepest(2400);
 
-    // The bounce follows the speed the glide still carried: a flick four
-    // times as fast rides much deeper past the end.
+    // It bounced at all, and a flick four times as fast rides far deeper
+    // past the end: the bounce follows the speed the glide still carried.
+    expect(slow, greaterThan(0));
     expect(fast, greaterThan(slow * 1.5));
   });
 }
