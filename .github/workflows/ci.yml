@@ -108,8 +108,7 @@ jobs:
         run: |
           MANIFEST=android/app/src/main/AndroidManifest.xml
           if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
-            sed -i 's|</manifest>|    <uses-permission android:name="android.permission.INTERNET"/>
-</manifest>|' "$MANIFEST"
+            sed -i 's|</manifest>|    <uses-permission android:name="android.permission.INTERNET"/>\n</manifest>|' "$MANIFEST"
           fi
           grep -n 'INTERNET' "$MANIFEST"
       - name: Dependencies
