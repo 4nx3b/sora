@@ -363,3 +363,22 @@ on read and on write.
   (channel-id resolution, songs/albums/singles/similar parsing, the videos
   shelf staying out), the TuneMyMusic CSV shapes and the smallest-video pick.
   New dep: `video_player ^2.9.0` (the canvas).
+
+## Round seven, fix cycle
+
+Three turns, all caught by CI:
+
+- the SimpMusic parser trimmed the synced LRC it serves (the trailing
+  newline is part of what was served, and the Dart twin keeps it) — now it
+  passes the body through as-is;
+- app.dart reached for `_settings` from inside `_Shell`, which holds its own
+  `settings` field, and referenced `SoraCore` without its import; the new
+  Video background row carried a raw apostrophe inside single-quoted Dart;
+- the hand-squashed artist-page test body was truncated mid-JSON (which is
+  why it parsed to nothing), the browse expectation missed the request's
+  `prettyPrint=false`, and the CSV and BetterLyrics tests over-escaped their
+  quotes — a raw string keeps the JSON's own escapes, and a quoted CSV field
+  needs none at all in single-quoted Dart.
+
+CI run #93 (7dc3833) is green end to end: Rust core, Flutter app, Android
+build.
