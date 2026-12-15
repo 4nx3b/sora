@@ -33,3 +33,23 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# ── Flutter / Dart ──
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+pubspec.lock
+
+# ── Rust ──
+rust/target/
+
+# ── flutter_rust_bridge generated glue (run the codegen; see README.md) ──
+lib/bridge/frb_generated.dart
+lib/bridge/frb_generated.io.dart
+lib/bridge/frb_generated.web.dart
+rust/src/frb_generated.rs
+rust/src/frb_generated.io.rs
+rust/src/frb_generated.web.rs

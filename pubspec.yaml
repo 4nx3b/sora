@@ -1,0 +1,48 @@
+name: sora
+description: A music player. Flutter for interface and motion, Rust for the heavy work.
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  # Color.withValues and Color.r/g/b arrived in Flutter 3.27 (Dart 3.6).
+  sdk: ">=3.6.0 <4.0.0"
+  flutter: ">=3.27.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # The bridge to rust/. Pinned to the crate version in rust/Cargo.toml: the
+  # generated glue is only valid when the two match exactly.
+  flutter_rust_bridge: 2.11.1
+  # Builds the Rust crate as part of the Flutter build (Android/iOS/desktop).
+  # Published as part of the cargokit toolchain.
+  ffi: ^2.1.3
+  path_provider: ^2.1.4
+  # Sends the requests Rust builds (rust/src/api.rs network section).
+  http: ^1.2.2
+  # Audio output and the OS media session. The decode/stream planning is Rust's;
+  # this is the platform sink and the notification/lockscreen controls.
+  just_audio: ^0.9.40
+  audio_service: ^0.18.15
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  integration_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: false
+  # Fonts: the design uses Instrument Serif, Geist and Geist Mono (families
+  # InstrumentSerif / Geist / GeistMono in lib/design/theme.dart). They are not
+  # redistributed here, and a declared-but-missing asset fails the build, so the
+  # block is left out until the .ttf files are added to assets/fonts/. Until
+  # then the theme's serif/sans fallbacks render. To enable, add:
+  #   fonts:
+  #     - family: InstrumentSerif
+  #       fonts: [{asset: assets/fonts/InstrumentSerif-Regular.ttf}]
+  #     - family: Geist
+  #       fonts: [{asset: assets/fonts/Geist-Regular.ttf}]
+  #     - family: GeistMono
+  #       fonts: [{asset: assets/fonts/GeistMono-Regular.ttf}]

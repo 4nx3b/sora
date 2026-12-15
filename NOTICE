@@ -1,0 +1,15 @@
+sora
+Copyright 2026 4nx3b
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This project includes code from Mornye (https://github.com/mornyeapp/Mornye):
+
+  Mornye
+  Copyright 2026 zarzet
+  SPDX-License-Identifier: LGPL-3.0-only
+
+Files copied or adapted from Mornye keep a header naming their origin and
+license. They live under lib/mornye/ and, for the extension runtime,
+rust/src/extensions/. Mornye's code is used under the GNU Lesser General
+Public License version 3; the combined work is distributed under the GNU
+General Public License version 3 or later (see LICENSE).

@@ -1,0 +1,497 @@
+/// The player: a mini pill that expands into a full frosted sheet.
+///
+/// One drag controller drives the whole transition (sheet offset, scrim,
+/// artwork size and the pill's fade), so there is a single clock to scrub and
+/// a single end state under reduced motion. The artwork is the shared element:
+/// it grows from the pill into the sheet rather than cross-fading.
+library;
+
+import 'package:flutter/widgets.dart';
+
+import '../bridge/models.dart';
+import '../data/sample_catalogue.dart';
+import '../design/frost.dart';
+import '../design/motion.dart';
+import '../design/theme.dart';
+import '../design/tokens.dart';
+import '../state/player_state.dart';
+import 'icons.dart';
+import 'key_art.dart';
+import 'lyrics_view.dart';
+import 'seek_bar.dart';
+
+class PlayerSheet extends StatefulWidget {
+  const PlayerSheet({
+    super.key,
+    required this.controller,
+    this.collapsedBottom = 0,
+  });
+
+  final PlayerController controller;
+
+  /// Space below the collapsed pill, so it sits above the tab bar instead of
+  /// covering it and taking its taps. The expanded sheet ignores it.
+  final double collapsedBottom;
+
+  @override
+  State<PlayerSheet> createState() => _PlayerSheetState();
+}
+
+class _PlayerSheetState extends State<PlayerSheet>
+    with SingleTickerProviderStateMixin {
+  /// 0 = pill, 1 = full sheet. Drag and taps both write here.
+  late final AnimationController _expand = AnimationController(
+    vsync: this,
+    duration: Motion.swap,
+  );
+
+  bool _showLyrics = false;
+
+  @override
+  void dispose() {
+    _expand.dispose();
+    super.dispose();
+  }
+
+  void _open() {
+    if (SoraTheme.of(context).reducedMotion) {
+      _expand.value = 1;
+    } else {
+      _expand.animateTo(1, curve: Motion.ease);
+    }
+  }
+
+  void _close() {
+    if (SoraTheme.of(context).reducedMotion) {
+      _expand.value = 0;
+    } else {
+      _expand.animateBack(0, curve: Motion.ease);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: Listenable.merge([_expand, widget.controller]),
+      builder: (context, _) {
+        final snapshot = widget.controller.snapshot;
+        if (snapshot.current == null) return const SizedBox.shrink();
+        final t = Motion.ease.transform(_expand.value);
+
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (t > 0.01)
+              Positioned.fill(
+                child: FrostScrim(opacity: t, onDismiss: _close),
+              ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: t < 0.5 ? widget.collapsedBottom : 0,
+              child: GestureDetector(
+                onVerticalDragUpdate: (d) {
+                  final height = MediaQuery.sizeOf(context).height;
+                  _expand.value =
+                      (_expand.value - d.primaryDelta! / (height * 0.8))
+                          .clamp(0.0, 1.0);
+                },
+                onVerticalDragEnd: (d) {
+                  final fling = d.primaryVelocity ?? 0;
+                  if (fling < -200) {
+                    _open();
+                  } else if (fling > 200) {
+                    _close();
+                  } else {
+                    _expand.value > 0.5 ? _open() : _close();
+                  }
+                },
+                child: t < 0.5
+                    ? _MiniPill(
+                        snapshot: snapshot,
+                        controller: widget.controller,
+                        opacity: 1 - t * 2,
+                        onOpen: _open,
+                      )
+                    : _FullPlayer(
+                        snapshot: snapshot,
+                        controller: widget.controller,
+                        t: (t - 0.5) * 2,
+                        showLyrics: _showLyrics,
+                        onToggleLyrics: () =>
+                            setState(() => _showLyrics = !_showLyrics),
+                        onClose: _close,
+                      ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// The collapsed player: artwork, title, one transport control.
+class _MiniPill extends StatelessWidget {
+  const _MiniPill({
+    required this.snapshot,
+    required this.controller,
+    required this.opacity,
+    required this.onOpen,
+  });
+
+  final PlayerSnapshot snapshot;
+  final PlayerController controller;
+  final double opacity;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = SoraTheme.of(context);
+    final c = theme.colors;
+    final track = snapshot.current!;
+    final gutter = Space.gutter(MediaQuery.sizeOf(context).width);
+
+    return Opacity(
+      opacity: opacity.clamp(0.0, 1.0),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(gutter, 0, gutter, Space.x2),
+        child: FrostPane(
+          tier: FrostTier.header,
+          borderRadius: Radii.lgAll,
+          child: Semantics(
+            button: true,
+            label: 'Open player: ${track.title} by ${track.artist}',
+            child: Pressable(
+              onTap: onOpen,
+              child: Padding(
+                padding: const EdgeInsets.all(Space.x2),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 40,
+                      child: KeyArt(
+                        seed: artSeed(track.id),
+                        title: track.title,
+                        aspectRatio: 1,
+                        borderRadius: Radii.smAll,
+                      ),
+                    ),
+                    const SizedBox(width: Space.x3),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            track.title,
+                            style: theme.type.sm
+                                .copyWith(fontWeight: FontWeight.w500),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            track.artist,
+                            style: theme.type.xs.copyWith(color: c.text3),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: Space.x2),
+                    _TransportButton(
+                      icon: snapshot.playing
+                          ? SoraIcons.pause
+                          : SoraIcons.play,
+                      label: snapshot.playing ? 'Pause' : 'Play',
+                      onPressed: controller.togglePlay,
+                      size: 44,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The expanded player, full height, over a veil of the artwork.
+class _FullPlayer extends StatelessWidget {
+  const _FullPlayer({
+    required this.snapshot,
+    required this.controller,
+    required this.t,
+    required this.showLyrics,
+    required this.onToggleLyrics,
+    required this.onClose,
+  });
+
+  final PlayerSnapshot snapshot;
+  final PlayerController controller;
+  final double t;
+  final bool showLyrics;
+  final VoidCallback onToggleLyrics;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = SoraTheme.of(context);
+    final c = theme.colors;
+    final track = snapshot.current!;
+    final media = MediaQuery.of(context);
+    final gutter = Space.gutter(media.size.width);
+
+    return SizedBox(
+      height: media.size.height,
+      child: FrostPane(
+        tier: FrostTier.veil,
+        borderRadius: const BorderRadius.vertical(top: Radii.xl),
+        child: SafeArea(
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: gutter),
+            child: Column(
+              children: [
+                // Grab handle + close, so the sheet can be dismissed by tap too.
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: Space.x3),
+                  child: Row(
+                    children: [
+                      _TransportButton(
+                        icon: SoraIcons.chevronDown,
+                        label: 'Close player',
+                        onPressed: onClose,
+                        size: 44,
+                      ),
+                      Expanded(
+                        child: Center(
+                          child: Text(
+                            track.provider == 'sample'
+                                ? 'NOW PLAYING'
+                                : track.provider.toUpperCase(),
+                            style: theme.type.kicker.copyWith(color: c.text3),
+                          ),
+                        ),
+                      ),
+                      _TransportButton(
+                        icon: SoraIcons.lyrics,
+                        label: showLyrics ? 'Hide lyrics' : 'Show lyrics',
+                        onPressed: onToggleLyrics,
+                        size: 44,
+                        active: showLyrics,
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Opacity(
+                    opacity: t.clamp(0.0, 1.0),
+                    child: showLyrics
+                        ? LyricsView(
+                            lyrics: controller.lyrics,
+                            positionMs: snapshot.positionMs,
+                            onSeek: controller.seekTo,
+                          )
+                        : _Artwork(track: track, playing: snapshot.playing),
+                  ),
+                ),
+                const SizedBox(height: Space.x5),
+                // The display face carries the title: one bold thing per view.
+                KineticHeadline(
+                  text: track.title,
+                  style: theme.type.display,
+                ),
+                const SizedBox(height: Space.x2),
+                Text(
+                  track.album == null
+                      ? track.artist
+                      : '${track.artist} — ${track.album}',
+                  style: theme.type.lg.copyWith(color: c.text2),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: Space.x6),
+                SeekBar(
+                  positionMs: snapshot.positionMs,
+                  durationMs: snapshot.durationMs,
+                  playing: snapshot.playing,
+                  onSeek: controller.seekTo,
+                ),
+                const SizedBox(height: Space.x4),
+                _Transport(snapshot: snapshot, controller: controller),
+                const SizedBox(height: Space.x6),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Artwork with the waveform behind it — the one continuous animation.
+class _Artwork extends StatelessWidget {
+  const _Artwork({required this.track, required this.playing});
+
+  final Track track;
+  final bool playing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        Positioned.fill(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Waveform(playing: playing, height: 120),
+          ),
+        ),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 320),
+            child: KeyArt(
+              seed: artSeed(track.id),
+              title: track.title,
+              aspectRatio: 1,
+              borderRadius: Radii.lgAll,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Transport extends StatelessWidget {
+  const _Transport({required this.snapshot, required this.controller});
+
+  final PlayerSnapshot snapshot;
+  final PlayerController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        _TransportButton(
+          icon: SoraIcons.shuffle,
+          label: snapshot.shuffle ? 'Shuffle on' : 'Shuffle off',
+          onPressed: controller.toggleShuffle,
+          size: 44,
+          active: snapshot.shuffle,
+        ),
+        _TransportButton(
+          icon: SoraIcons.skipPrevious,
+          label: 'Previous track',
+          onPressed: controller.previous,
+          size: 48,
+        ),
+        // The primary control, in the accent, pressing into depth.
+        PressButton(
+          primary: true,
+          minSize: 64,
+          semanticLabel: snapshot.playing ? 'Pause' : 'Play',
+          onPressed: controller.togglePlay,
+          child: SoraIcon(
+            snapshot.playing ? SoraIcons.pause : SoraIcons.play,
+            size: 26,
+            // Vermilion fill takes ink, as --color-on-accent does.
+            color: const Color(0xFF14130F),
+          ),
+        ),
+        _TransportButton(
+          icon: SoraIcons.skipNext,
+          label: 'Next track',
+          onPressed: controller.next,
+          size: 48,
+        ),
+        _TransportButton(
+          icon: snapshot.repeat == RepeatMode.one
+              ? SoraIcons.repeatOne
+              : SoraIcons.repeat,
+          label: switch (snapshot.repeat) {
+            RepeatMode.off => 'Repeat off',
+            RepeatMode.all => 'Repeat all',
+            RepeatMode.one => 'Repeat one',
+          },
+          onPressed: controller.cycleRepeat,
+          size: 44,
+          active: snapshot.repeat != RepeatMode.off,
+        ),
+      ],
+    );
+  }
+}
+
+/// A bordered round control. 44px minimum, visible focus ring, accent tint when
+/// its mode is on — state shown by more than colour (the icon changes too).
+class _TransportButton extends StatelessWidget {
+  const _TransportButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    required this.size,
+    this.active = false,
+  });
+
+  final SoraIconData icon;
+  final String label;
+  final VoidCallback onPressed;
+  final double size;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = SoraTheme.of(context);
+    final c = theme.colors;
+    return Semantics(
+      button: true,
+      label: label,
+      child: FocusableActionDetector(
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              onPressed();
+              return null;
+            },
+          ),
+        },
+        child: Builder(
+          builder: (context) {
+            final focused = Focus.of(context).hasFocus;
+            return Pressable(
+              onTap: onPressed,
+              child: AnimatedContainer(
+                duration: theme.motion(Motion.d2),
+                curve: Motion.ease,
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  color: active ? c.accentWash : null,
+                  borderRadius: Radii.pillAll,
+                  border: Border.all(
+                    color: focused
+                        ? c.focus
+                        : (active ? c.accentText : c.borderStrong),
+                    width: focused ? 2 : 1,
+                  ),
+                ),
+                child: Center(
+                  child: SoraIcon(
+                    icon,
+                    size: size * 0.42,
+                    color: active ? c.accentText : c.text2,
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,19 @@
+# flutter_rust_bridge_codegen configuration.
+#
+# Run `flutter_rust_bridge_codegen generate` after changing `rust/src/api.rs`.
+# It writes:
+#   lib/bridge/frb_generated.dart   (Dart side, git-ignored)
+#   rust/src/frb_generated.rs       (Rust side, git-ignored)
+#
+# The hand-written facade in lib/bridge/sora_core.dart wraps the generated code
+# so the rest of the app never imports it directly.
+
+rust_input: crate::api
+rust_root: rust/
+rust_output: rust/src/frb_generated.rs
+dart_output: lib/bridge/frb_generated.dart
+dart_entrypoint_class_name: RustLib
+
+# Rust owns every heavy call, so they run on the bridge's worker pool rather
+# than blocking Dart's UI isolate.
+default_external_library_loader_web_prefix: pkg/
