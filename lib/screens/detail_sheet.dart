@@ -36,6 +36,7 @@ Future<void> showTrackDetail(
       tracks: const [],
       onPlay: () => player.load([track]),
       onQueue: () => player.addToQueue(track),
+      onRadio: () => player.startRadio(track),
       player: player,
     ),
   );
@@ -113,6 +114,7 @@ class _Detail extends StatelessWidget {
     required this.onQueue,
     required this.player,
     this.artist,
+    this.onRadio,
   });
 
   final String title;
@@ -126,6 +128,10 @@ class _Detail extends StatelessWidget {
 
   /// When set, the sheet offers a way through to the artist's page.
   final String? artist;
+
+  /// When set, the sheet offers the track's radio (YouTube Music watch-next)
+  /// as a second play action.
+  final VoidCallback? onRadio;
 
   @override
   Widget build(BuildContext context) {
@@ -239,6 +245,21 @@ class _Detail extends StatelessWidget {
                                     },
                                     child: Text(
                                       'Queue',
+                                      style: theme.type.md
+                                          .copyWith(color: c.text),
+                                    ),
+                                  ),
+                                ],
+                                if (onRadio != null) ...[
+                                  const SizedBox(width: Space.x3),
+                                  PressButton(
+                                    semanticLabel: 'Start radio for $title',
+                                    onPressed: () {
+                                      onRadio!();
+                                      Navigator.of(context).maybePop();
+                                    },
+                                    child: Text(
+                                      'Radio',
                                       style: theme.type.md
                                           .copyWith(color: c.text),
                                     ),

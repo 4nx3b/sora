@@ -118,8 +118,16 @@ class _PlayerSheetState extends State<PlayerSheet>
                         controller: widget.controller,
                         t: (t - 0.5) * 2,
                         showLyrics: _showLyrics,
-                        onToggleLyrics: () =>
-                            setState(() => _showLyrics = !_showLyrics),
+                        onToggleLyrics: () {
+                          setState(() => _showLyrics = !_showLyrics);
+                          // Opening the pane with nothing to show: look the
+                          // current track up on LRCLIB once.
+                          if (_showLyrics &&
+                              widget.controller.lyrics.isEmpty &&
+                              widget.controller.current != null) {
+                            widget.controller.refreshLyrics();
+                          }
+                        },
                         onClose: _close,
                       ),
               ),

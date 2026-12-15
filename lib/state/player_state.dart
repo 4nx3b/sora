@@ -21,13 +21,19 @@ import 'package:flutter/foundation.dart';
 import '../audio/audio_sink.dart';
 import '../bridge/models.dart';
 import '../bridge/sora_core.dart';
+import '../net/lyrics_client.dart';
 import '../net/provider_client.dart';
 
 class PlayerController extends ChangeNotifier {
-  PlayerController({SoraCore? core, AudioSink? sink, ProviderClient? client})
-      : _core = core ?? SoraCore.instance,
+  PlayerController({
+    SoraCore? core,
+    AudioSink? sink,
+    ProviderClient? client,
+    LyricsClient? lyrics,
+  })  : _core = core ?? SoraCore.instance,
         _sink = sink,
-        _client = client {
+        _client = client,
+        _lyricsClient = lyrics {
     _positionSub = sink?.position.listen((p) {
       _core.setPosition(p.inMilliseconds);
     });
@@ -36,6 +42,7 @@ class PlayerController extends ChangeNotifier {
   final SoraCore _core;
   final AudioSink? _sink;
   final ProviderClient? _client;
+  final LyricsClient? _lyricsClient;
   StreamSubscription<Duration>? _positionSub;
   Timer? _ticker;
 
@@ -210,6 +217,29 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Looks up synced lyrics for the current track (LRCLIB) and installs them.
+  /// False when there is no current track, no client or no match.
+  Future<bool> refreshLyrics() async {
+    final track = _snapshot.current;
+    final client = _lyricsClient;
+    if (track == null || client == null) return false;
+    final lrc = await client.searchLrc(track.title, track.artist);
+    if (lrc == null) return false;
+    await setLyrics(lrc);
+    return true;
+  }
+
+  /// A track's radio: the seed, then its watch-next queue from YouTube Music,
+  /// loaded as one play order. Falls back to the seed alone offline.
+  Future<void> startRadio(Track track) async {
+    final related = await _client?.radio(track) ?? const <Track>[];
+    final queue = [
+      track,
+      ...related.where((t) => t.id != track.id),
+    ];
+    await load(queue, startIndex: 0);
+  }
+
   Future<void> _driveSink(bool play) async {
     final sink = _sink;
     if (sink == null) return;
@@ -294,6 +324,7 @@ class PlayerController extends ChangeNotifier {
     _positionSub?.cancel();
     _sink?.dispose();
     _client?.close();
+    _lyricsClient?.close();
     super.dispose();
   }
 }

@@ -49,7 +49,28 @@ class ProviderClient {
     final ios = await _send(
       innertube.playerRequest(videoId, innertube.InnerTubeClient.ios),
     );
-    return ios == null ? null : _core.resolveStream(ios);
+    return ios == null ? null : await _core.resolveStream(ios);
+  }
+
+  /// YouTube Music's home feed, as shelves of playable tracks, or null when
+  /// the feed cannot be fetched. Parsed in Dart: the core owns search, but the
+  /// home feed is display data, not ranked results.
+  Future<List<innertube.FeedSection>?> homeFeed() async {
+    final body = await _send(innertube.browseHomeRequest());
+    if (body == null) return null;
+    final sections = innertube.parseFeed(body);
+    return sections.isEmpty ? null : sections;
+  }
+
+  /// A track's radio queue: the up-next entries for that seed, without the
+  /// seed itself. Null when the watch-next panel cannot be fetched.
+  Future<List<Track>?> radio(Track track) async {
+    if (!track.id.startsWith(_innertubePrefix)) return null;
+    final videoId = track.id.substring(_innertubePrefix.length);
+    final body = await _send(innertube.radioRequest(videoId));
+    if (body == null) return null;
+    final tracks = innertube.parseRadio(body, seedId: videoId);
+    return tracks.isEmpty ? null : tracks;
   }
 
   Future<String?> _send(CoreRequest r) async {
