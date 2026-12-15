@@ -76,6 +76,28 @@ jobs:
         # No debug build. flutter create signs release with the debug key, so the
         # APK installs for testing; add a real keystore before publishing.
         run: flutter build apk --release --target-platform android-arm64 --split-per-abi
+      - name: Sign release APK with the repository key
+        # Uses the keystore in repo secrets when present (Mornye's, if you hold
+        # it, gives the same signature; otherwise a fixed sora key). Without
+        # the secrets the APK keeps flutter create's debug-key signing.
+        env:
+          KEYSTORE_B64: ${{ secrets.SORA_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.SORA_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SORA_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SORA_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "No SORA_KEYSTORE_BASE64 secret: keeping debug-key signing."
+            exit 0
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          APK=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          "$APKSIGNER" sign --ks "$RUNNER_TEMP/release.jks" \
+            --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
+            --key-pass env:KEY_PASSWORD "$APK"
+          "$APKSIGNER" verify --print-certs "$APK" | head -5
+          rm -f "$RUNNER_TEMP/release.jks"
       - uses: actions/upload-artifact@v4
         with:
           name: sora-arm64-v8a-release-apk
