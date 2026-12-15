@@ -122,14 +122,8 @@ jobs:
         run: |
           ROOT_GRADLE=android/build.gradle
           if [ -f android/build.gradle.kts ]; then ROOT_GRADLE=android/build.gradle.kts; fi
-          cat >> "$ROOT_GRADLE" <<'LINT'
-
-          subprojects {
-              tasks.matching { it.name.startsWith("lintVital") }.configureEach {
-                  enabled = false
-              }
-          }
-          LINT
+          printf '\nsubprojects {\n    tasks.matching { it.name.startsWith("lintVital") }.configureEach {\n        enabled = false\n    }\n}\n' >> "$ROOT_GRADLE"
+          tail -8 "$ROOT_GRADLE"
       - name: Dependencies
         run: flutter pub get
       - name: Build the Rust core for arm64-v8a
