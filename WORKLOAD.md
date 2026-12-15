@@ -20,13 +20,15 @@ Last updated: 2026-12-15 (the `flutter-rust-music` branch work).
 
 ## Verification
 
-- Rust: `cd rust && cargo test` — unchanged Rust side, still 57+ tests; clippy
-  `-D warnings`.
-- Flutter: `flutter pub get && flutter analyze && flutter test` — new dep:
-  `archive ^4.6.0` (unzip of `.mornye-ext` packages).
-- CI (all three jobs): `.github/workflows/ci.yml` — rust, flutter, android
-  (arm64-v8a release APK; signature warning stands until the `SORA_KEYSTORE_*`
-  secrets are added).
+- Rust: `cd rust && cargo test` — unchanged Rust side; clippy `-D warnings`.
+- Flutter: `flutter pub get && flutter analyze && flutter test` — 104 tests;
+  new dep: `archive ^4.6.0` (unzip of `.mornye-ext` packages).
+- CI on PR #2 (flutter-rust-music -> feat/flutter-rust-music-app): all three
+  jobs green — Rust core, Flutter app, Android build (arm64-v8a release APK,
+  8.8 MB, `libsora_core.so` verified inside). The APK is signed with a
+  throwaway debug key until the `SORA_KEYSTORE_*` repository secrets are
+  added; with them every build shares one signature and installs as an update
+  (the same-signature route sora-private takes through its own keystore).
 
 ## Known gaps (next up, in order)
 
