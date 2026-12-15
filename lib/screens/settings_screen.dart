@@ -116,10 +116,10 @@ class SettingsScreen extends StatelessWidget {
               // The design's own faces, committed with the app (FEATURES.md,
               // "Fonts / font catalogue"). The iOS style stays on the
               // system face; the choice overrides the pairing in Paper.
-              SettingRow(
+              const SettingRow(
                 label: 'Font',
-                description: 'The bundled faces; system is the design\'s '
-                    'own pairing.',
+                description: "The bundled faces; system is the design's own "
+                    'pairing.',
               ),
               Padding(
                 padding: const EdgeInsets.only(bottom: Space.x3),
