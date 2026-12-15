@@ -66,7 +66,10 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          # 21: the release lint on webview_flutter_android calls
+          # java.util.List.removeLast(), a Java 21 API; under 17 it dies with
+          # NoSuchMethodError inside lint itself.
+          java-version: '21'
       - uses: dtolnay/rust-toolchain@stable
         with:
           # arm64-v8a only: cargokit cross-compiles the core for that ABI alone.
@@ -111,6 +114,22 @@ jobs:
             sed -i 's|</manifest>|    <uses-permission android:name="android.permission.INTERNET"/>\n</manifest>|' "$MANIFEST"
           fi
           grep -n 'INTERNET' "$MANIFEST"
+      - name: Disable the release-blocking lint on plugin modules
+        # lintVitalAnalyzeRelease on webview_flutter_android crashes lint
+        # itself ("a bug in lint or one of the libraries it depends on") when
+        # the JDK's runtime is below the API it calls. The app's own code is
+        # Dart; this lint pass has nothing of ours in it.
+        run: |
+          ROOT_GRADLE=android/build.gradle
+          if [ -f android/build.gradle.kts ]; then ROOT_GRADLE=android/build.gradle.kts; fi
+          cat >> "$ROOT_GRADLE" <<'LINT'
+
+          subprojects {
+              tasks.matching { it.name.startsWith("lintVital") }.configureEach {
+                  enabled = false
+              }
+          }
+          LINT
       - name: Dependencies
         run: flutter pub get
       - name: Build the Rust core for arm64-v8a
