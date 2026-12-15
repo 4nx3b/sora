@@ -5,6 +5,10 @@
 /// shape, each behind a RepaintBoundary, and all of them collapsing to a flat
 /// tint when the device asks for it. `BackdropFilter` costs a full-screen
 /// readback per unclipped use, which is why every one here is clipped.
+///
+/// The optional liquid-glass treatment (Settings > Appearance > Liquid glass,
+/// from al1h3n/liquid-rust) layers a squircle bevel, lit rim and specular arc
+/// over the same blur.
 library;
 
 import 'dart:ui' as ui;
@@ -13,10 +17,19 @@ import 'package:flutter/widgets.dart';
 
 import '../design/motion.dart';
 
+import 'liquid_glass.dart';
 import 'theme.dart';
 import 'tokens.dart';
 
 enum FrostTier { header, sheet, veil }
+
+/// The bevel radius for a pane from its border radius: the liquid-glass
+/// squircle needs a number, not a BorderRadius, and a zero radius means the
+/// default bevel (18, the sheet tier's xl).
+double _liquidRadius(BorderRadius r) {
+  final v = r.topLeft.x > 0 ? r.topLeft.x : r.bottomLeft.x;
+  return v > 0 ? v : 18;
+}
 
 extension on FrostTier {
   double get sigma => switch (this) {
@@ -32,19 +45,29 @@ extension on FrostTier {
       };
 }
 
-/// Set to false on low-end devices (or when the user disables transparency) to
-/// swap every blur for an opaque tint. One switch, whole app.
+/// The quality of the frost, set at the app root. `blurEnabled` false swaps
+/// every blur for an opaque tint; `liquidGlass` true layers the liquid-glass
+/// surface treatment (lib/design/liquid_glass.dart) over whichever frost is
+/// drawn. One pair of switches, whole app.
 class FrostQuality extends InheritedWidget {
-  const FrostQuality({super.key, required this.blurEnabled, required super.child});
+  const FrostQuality({
+    super.key,
+    required this.blurEnabled,
+    required this.liquidGlass,
+    required super.child,
+  });
 
   final bool blurEnabled;
+  final bool liquidGlass;
 
-  static bool of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<FrostQuality>()?.blurEnabled ?? true;
+  static FrostQuality of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<FrostQuality>() ??
+      const FrostQuality(blurEnabled: true, liquidGlass: false, child: SizedBox());
 
   @override
   bool updateShouldNotify(FrostQuality oldWidget) =>
-      oldWidget.blurEnabled != blurEnabled;
+      oldWidget.blurEnabled != blurEnabled ||
+      oldWidget.liquidGlass != liquidGlass;
 }
 
 /// A frosted pane: blurred backdrop, tinted scrim, hairline border and the 1px
@@ -69,7 +92,8 @@ class FrostPane extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = SoraTheme.of(context);
     final c = theme.colors;
-    final blur = FrostQuality.of(context);
+    final quality = FrostQuality.of(context);
+    final blur = quality.blurEnabled;
 
     // Without blur the tint has to carry the separation on its own, so it goes
     // nearly opaque (the site does exactly this in its @supports fallback).
@@ -79,7 +103,11 @@ class FrostPane extends StatelessWidget {
       decoration: BoxDecoration(
         color: c.surfaceRaised.withValues(alpha: tint),
         borderRadius: borderRadius,
-        border: border ? Border.all(color: c.border, width: 1) : null,
+        // The liquid-glass rim replaces the hairline when it is on: the bevel
+        // is the edge, drawn in LiquidGlassPane.
+        border: border && !quality.liquidGlass
+            ? Border.all(color: c.border, width: 1)
+            : null,
       ),
       child: Stack(
         children: [
@@ -95,7 +123,14 @@ class FrostPane extends StatelessWidget {
               ),
             ),
           ),
-          Padding(padding: padding, child: child),
+          // The pane spans the whole surface; the content keeps its padding
+          // inside it, under the bevel and the specular arc.
+          quality.liquidGlass
+              ? LiquidGlassPane(
+                  radius: _liquidRadius(borderRadius),
+                  child: Padding(padding: padding, child: child),
+                )
+              : Padding(padding: padding, child: child),
         ],
       ),
     );
@@ -126,7 +161,7 @@ class FrostScrim extends StatelessWidget {
   Widget build(BuildContext context) {
     if (opacity <= 0.01) return const SizedBox.shrink();
     final c = SoraTheme.of(context).colors;
-    final blur = FrostQuality.of(context);
+    final blur = FrostQuality.of(context).blurEnabled;
 
     Widget layer = ColoredBox(
       color: c.surface.withValues(alpha: 0.55 * opacity),

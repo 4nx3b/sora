@@ -3,9 +3,15 @@
 /// No icon font and no emoji: each glyph is a stroked path at a single weight
 /// (1.5px), matched to the adjacent text, and hidden from screen readers unless
 /// it is the only label on a control.
+///
+/// When the theme mode is Kintsugi the glyph swaps to the brush family
+/// (kintsugi_icons.dart) wholesale, so every screen restyles with the theme.
 library;
 
 import 'package:flutter/widgets.dart';
+
+import '../design/theme.dart';
+import 'kintsugi_icons.dart';
 
 @immutable
 class SoraIconData {
@@ -241,10 +247,15 @@ class SoraIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = color ?? DefaultTextStyle.of(context).style.color ?? const Color(0xFF14130F);
+    // The Kintsugi family when that style is up; the drafting set otherwise.
+    final theme = SoraTheme.maybeOf(context);
+    final data = theme == null || theme.mode != ThemeMode.kintsugi
+        ? icon
+        : (kintsugiGlyphFor(icon) ?? icon);
     final painted = SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(painter: _IconPainter(icon: icon, color: c, box: size)),
+      child: CustomPaint(painter: _IconPainter(icon: data, color: c, box: size)),
     );
     if (semanticLabel == null) {
       return ExcludeSemantics(child: painted);

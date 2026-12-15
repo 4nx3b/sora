@@ -66,57 +66,102 @@ artwork from poster to full player. Under reduced motion every piece holds its e
 - No Inter/Space Grotesk, no tracked caps eyebrow over every heading, no 01/02/03, no
   bounce or elastic easing, no emoji icons, no hover-lift on everything.
 
-## Third style: Cymatic (selectable in Settings > Appearance > Style)
+## Third style: Kintsugi (selectable in Settings > Appearance > Style)
 
-**Concept.** Sound made visible. Sand on a vibrating plate settles into Chladni figures: the
-nodes stay still, everything else moves. The app is the plate: slate ground, sand-fine type, one
-cool mineral accent, and structure drawn as rings and node lines instead of cards and shadows.
-Paper and Night stay; Cymatic is a full alternative with its own tokens, not a recolour.
+**Concept.** The potter's repair: a broken vessel put back together with
+lacquer and a seam of gold. The app is the mended pot — dark lacquer ground,
+kaolin-bright type, and one gold seam that marks what is current. It replaces
+Cymatic entirely; nothing of Cymatic's slate/sand language survives. Paper and
+Night stay; Kintsugi is a full alternative with its own tokens, its own shape
+language and its own icon family, not a recolour.
 
 ### Colour (roles)
 
 | Role | Value | Note |
 |---|---|---|
-| surface | `#1d2226` slate | the plate |
-| surface raised | `#262c31` | panels, sheets |
-| surface sunk | `#171b1e` | wells, inputs |
-| text | `#ece3cf` sand | target >= 12:1 on surface |
-| text-2 | `#c9c1ae` | target >= 9:1 |
-| text-3 muted | `#9aa3a6` | target >= 4.5:1, asserted in tests |
-| accent (node) | `#7fd3e0` mineral | rings, playhead, active node; fills and rules |
-| accent text | `#a6e4ee` | accent as type |
-| border / strong | `#353d43` / `#7d878c` | strong >= 3:1 |
-| ok | `#9fd8a3` | status |
+| surface | `#171208` lacquer | the ground |
+| surface raised | `#241d12` ceramic | panels, sheets |
+| surface sunk | `#110b05` well | inputs, wells |
+| text | `#f0e8d8` kaolin | >= 12:1 on every surface |
+| text-2 | `#d8cbb0` aged paper | >= 9:1 |
+| text-3 | `#a3927a` faded gilt | >= 4.5:1, asserted in tests |
+| accent | `#c99a3f` gold | fills and rules: the seam, the playhead, the live mark |
+| accent text | `#e8c268` bright gold | accent as type, >= 4.5:1 |
+| accent wash | `#2e2410` | selected backgrounds |
+| border | `#3a3122` fracture | hairlines |
+| border strong | `#8a7a55` mended | control outlines, >= 3:1 |
+| ok | `#9fbf7f` moss lacquer | status |
 
-No gradients, no glow, no neon: the accent is a mid-light mineral tone used as a line, never a
-halo. Contrast targets are asserted in `test/design_system_test.dart`, not trusted.
+No gradients, no glow, no neon. Gold is used the way kintsugi uses it: one
+seam at the break, never a fill that floods. Contrast targets are asserted in
+`test/kintsugi_test.dart`, not trusted.
 
 ### Shape and elevation
 
-- Structure is lines, not boxes: hairline node lines divide content; selected and current items
-  are marked by a ring (1.5px accent circle or arc) rather than a filled pill.
-- Radius: 0 for panels (plates are cut, not rounded), full circle for marks. No drop shadows;
-  depth comes from the raised slate and the frost, which Cymatic keeps (header/sheet/veil tiers).
-- Posters keep 2:3 but sit inside a thin ring frame offset 4px, like an etched plate.
+- Depth is lacquer: layers of slightly different warmth, hairline fractures
+  instead of borders, and the frost kept (header/sheet/veil tiers). No drop
+  shadows.
+- The current-item mark is the seam: a small gold dot (1.35px radius) set
+  beside the stroke — on the selected row, the playing track, the active node —
+  like lacquer pooled at a joint. Selected items are not flooded with fill.
+- Posters keep 2:3 and sit in a thin fracture frame offset 4px.
+- Radius: panels 14; marks are circles. The squircle corner of the liquid
+  glass carries over when that treatment is on.
 
 ### Type
 
-- Display: a condensed grotesque set wide-tracked in lowercase (falls back to system condensed
-  faces; no font files are bundled, see the pubspec rule).
-- Text: the existing sans roles. Mono for timecodes, unchanged.
+- Display keeps the serif roles (the app's faces); kickers and timecodes
+  keep the mono. Kintsugi does not bundle fonts, per the pubspec rule.
+- Letter-spacing loosens slightly on the display face (0.01em) — type sits
+  on lacquer, not on paper.
+
+### Icon family
+
+A second icon set, drawn for this style (lib/ui/kintsugi_icons.dart): glyphs
+as single brush passes — one unbroken gesture per stroke, round caps, weight
+2px vs the drafting set's 1.5, deliberately imperfect geometry (a pause of
+two ragged ticks, a search that is a lidded bowl, a home that is a thrown
+vessel). Each glyph that marks a live state carries the gold seam dot. The
+set swaps wholesale by theme mode (`SoraIcon` consults the theme), so every
+screen in the app restyles without a change of its own. It is not a retrace of
+the drafting set: no glyph shares a path with `icons.dart`. The mainstream
+families (Phosphor, Lucide, Tabler) are geometric grid outlines; this one is
+not, and no glyph in it exists in any of them.
 
 ### Motion
 
-- One continuous piece: a Chladni-figure background behind the now-playing view, drawn on the
-  GPU, its mode changing with the track; paused off-screen, when backgrounded, under reduced
-  motion (still frame), and with a visible pause control.
-- Everything else settles: elements arrive by resolving from scattered grain opacity to rest on
-  the design's ease and ladder (`Motion.*`), never bounce. Press feedback is a ring that
-  contracts onto the control within 100ms.
-- Reduced motion: rings appear without contracting, the background holds one figure.
+- Everything settles the way poured lacquer does: elements arrive by
+  resolving from scattered opacity to rest on the design's ease and ladder
+  (`Motion.*`), never bounce. Press feedback is a seam dot appearing at the
+  touch point within 100ms.
+- The liquid-glass springs (below) drive the sheet open/close in this style:
+  `emerge` opens, `recede` closes — full speed on the first frame, an
+  exponential landing, no overshoot, as iOS surfaces do.
+- Reduced motion: everything holds its end state; the seam dot appears
+  without animating.
 
-### Not doing (Cymatic)
+### Not doing (Kintsugi)
 
-- No purple/violet, no neon on black, no blurred blobs, no gradient text.
-- No rounded cards with soft shadows, no tracked caps eyebrows, no emoji or sparkle icons.
-- Not a reskin of Paper: it changes shape language and the current-item mark, not only colours.
+- No gold gradients, no glow, no metallic sheen on the whole surface.
+- No rounded cards with soft shadows, no emoji or sparkle icons.
+- Not a reskin of Paper: it changes shape language, marks and icons, not
+  only colours.
+
+## Liquid glass (opt-in, all styles)
+
+Settings > Appearance > Liquid glass, off by default. The frost's blur stays;
+on top of it the pane takes the treatment derived from
+al1h3n/liquid-rust (MIT OR Apache-2.0; see NOTICE):
+
+- a squircle clip — continuous corners, Figma 60% smoothing, control points
+  at `0.57858 x radius`;
+- a lit 1px rim that takes its colour from the theme's text;
+- an inner rim shadow along the bottom, where the bevel turns from the light;
+- a specular arc upper-left and a faint counter-arc lower-right.
+
+True lensing (Snell's-law refraction with per-channel dispersion) needs
+liquid-rust's own wgpu renderer and cannot run inside Flutter's rasteriser;
+the module keeps its springs (analytic, Apple duration/bounce terms,
+interruptible, launch-to for surfaces) in Dart, and the module documents the
+boundary honestly. `test/liquid_glass_test.dart` checks the springs against
+the closed form and the squircle's geometry.

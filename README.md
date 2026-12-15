@@ -8,7 +8,9 @@ and cargokit, so the Rust core builds as part of the normal Flutter build.
 The visual language — palette, type, spacing, radii, motion — is taken from
 [4nx3b/Vercel-Website](https://github.com/4nx3b/Vercel-Website) and written down
 in [DESIGN.md](DESIGN.md). Both of that site's themes ship: the light drafting
-paper and the night edition, frosted in both.
+paper and the night edition, frosted in both, plus a third style, Kintsugi —
+lacquer and a gold seam, with its own icon family — and an opt-in liquid-glass
+treatment over the frost in any style.
 
 ## Where the work happens
 
@@ -21,8 +23,12 @@ paper and the night edition, frosted in both.
 | `rust/src/cache.rs` | Byte-cache accounting: LRU with a budget, downloads pinned. |
 | `rust/src/lyrics.rs` | LRC parsing and the per-frame active-line lookup. |
 | `rust/src/api.rs` | The only surface Dart may call. |
-| `lib/design/` | Tokens, both themes, frosted surfaces, the motion pieces. |
-| `lib/ui/`, `lib/screens/` | The interface, built from those tokens. |
+| `rust/src/extensions/` | Mornye's plugin system, ported: manifests, permissions, a sandboxed JavaScript runtime (QuickJS) and the Rust side of install. |
+| `lib/net/extension_repo.dart` | The other half of plugins: browsing Mornye-style repositories (`registry.json`) and installing their `.mornye-ext` packages. |
+| `lib/net/innertube.dart` | The Dart YouTube Music client: search, player, the home feed (`browse`) and radio (`next`), with parsers for each. |
+| `lib/net/lyrics_client.dart` | Synced lyrics from LRCLIB. |
+| `lib/design/` | Tokens, the three styles (Paper, Night, Kintsugi), frosted surfaces, liquid glass, the motion pieces. |
+| `lib/ui/`, `lib/screens/` | The interface, built from those tokens. Two icon families: the drafting set and the Kintsugi brush set. |
 
 Dart never does per-frame string work or list scanning: timecodes, ranking and
 lyric lookups all come from Rust.
@@ -73,6 +79,15 @@ sends it with `package:http` and hands the body back to Rust, which parses,
 ranks and picks the audio format (`resolve_stream`). `PlayerController` plays
 the chosen stream (or a local file) through `lib/audio/audio_sink.dart`
 (`just_audio`) and reports the position back to Rust.
+
+On top of that: YouTube Music's home feed (`browse`) fills shelves on the
+home screen, a track's radio (`next`) queues its watch-next list, and synced
+lyrics can be fetched from LRCLIB. Mornye's plugin system is in on both
+sides: the Rust runtime and manifest checks, and repository browsing with
+`registry.json` + `.mornye-ext` package installs (Settings > Sources >
+Extensions). The Kintsugi style and the liquid-glass surfaces (springs
+ported from al1h3n/liquid-rust) are settings toggles, tested like everything
+else.
 
 Not done yet: the generated bridge (`flutter_rust_bridge_codegen generate`)
 is not run in CI, so builds use the in-memory fallback core and remote search

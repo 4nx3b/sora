@@ -18,6 +18,7 @@ import 'data/sample_catalogue.dart' as catalogue;
 import 'design/frost.dart';
 import 'design/theme.dart';
 import 'design/tokens.dart';
+import 'net/lyrics_client.dart';
 import 'net/provider_client.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
@@ -33,11 +34,21 @@ import 'ui/player_sheet.dart';
 const double kBottomInset = 180;
 
 class SoraApp extends StatefulWidget {
-  const SoraApp({super.key, this.player, this.settings});
+  const SoraApp({
+    super.key,
+    this.player,
+    this.settings,
+    this.homeFeed = true,
+  });
 
   /// Injected by tests; the app builds its own with a real sink and client.
   final PlayerController? player;
   final SettingsController? settings;
+
+  /// Whether the home screen fetches YouTube Music's feed on open. Off in
+  /// tests: a network fetch in a widget test leaves a pending timer behind,
+  /// which the tester treats as a failure. The app itself keeps it on.
+  final bool homeFeed;
 
   @override
   State<SoraApp> createState() => _SoraAppState();
@@ -45,7 +56,12 @@ class SoraApp extends StatefulWidget {
 
 class _SoraAppState extends State<SoraApp> {
   late final PlayerController _player = widget.player ??
-      PlayerController(sink: JustAudioSink(), client: ProviderClient());
+      PlayerController(
+        sink: JustAudioSink(),
+        client: ProviderClient(),
+        // LRCLIB lookup when the player's lyrics pane is empty.
+        lyrics: LyricsClient(),
+      );
   late final SettingsController _settings =
       widget.settings ?? SettingsController();
   late final bool _ownsPlayer = widget.player == null;
@@ -93,11 +109,17 @@ class _SoraAppState extends State<SoraApp> {
 
         return SoraTheme(
           colors: colors,
+          // Some pieces restyle by mode (the Kintsugi icon set), so the mode
+          // rides with the theme itself.
+          mode: _settings.mode,
           // Honours the OS setting, as `prefers-reduced-motion` does on the site.
           reducedMotion: media.disableAnimations || _settings.reduceMotion,
           child: FrostQuality(
             // Transparency off (or the user's choice) drops every blur to a tint.
             blurEnabled: !media.highContrast && _settings.frostedGlass,
+            // Liquid glass is the opt-in surface treatment on top of the blur
+            // (lib/design/liquid_glass.dart, from al1h3n/liquid-rust).
+            liquidGlass: _settings.liquidGlass,
             child: Builder(
               builder: (context) {
                 final theme = SoraTheme.of(context);
@@ -138,6 +160,7 @@ class _SoraAppState extends State<SoraApp> {
                     tab: _tab,
                     player: _player,
                     settings: _settings,
+                    homeFeed: widget.homeFeed,
                     onSelectTab: _selectTab,
                   ),
                 );
@@ -159,12 +182,14 @@ class _Shell extends StatelessWidget {
     required this.tab,
     required this.player,
     required this.settings,
+    required this.homeFeed,
     required this.onSelectTab,
   });
 
   final int tab;
   final PlayerController player;
   final SettingsController settings;
+  final bool homeFeed;
   final ValueChanged<int> onSelectTab;
 
   @override
@@ -175,7 +200,12 @@ class _Shell extends StatelessWidget {
       child: Stack(
         children: [
           Positioned.fill(
-            child: _Screens(tab: tab, player: player, settings: settings),
+            child: _Screens(
+              tab: tab,
+              player: player,
+              settings: settings,
+              homeFeed: homeFeed,
+            ),
           ),
           // Nav bar below the player in paint order, so the expanded sheet
           // covers it rather than the tab bar punching through it.
@@ -210,18 +240,20 @@ class _Screens extends StatelessWidget {
     required this.tab,
     required this.player,
     required this.settings,
+    required this.homeFeed,
   });
 
   final int tab;
   final PlayerController player;
   final SettingsController settings;
+  final bool homeFeed;
 
   @override
   Widget build(BuildContext context) {
     return IndexedStack(
       index: tab,
       children: [
-        HomeScreen(player: player, settings: settings),
+        HomeScreen(player: player, settings: settings, autoFeed: homeFeed),
         SearchScreen(player: player),
         LibraryScreen(player: player),
         SettingsScreen(settings: settings, player: player),

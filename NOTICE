@@ -10,6 +10,22 @@ This project includes code from Mornye (https://github.com/mornyeapp/Mornye):
 
 Files copied or adapted from Mornye keep a header naming their origin and
 license. They live under lib/mornye/ and, for the extension runtime,
-rust/src/extensions/. Mornye's code is used under the GNU Lesser General
-Public License version 3; the combined work is distributed under the GNU
-General Public License version 3 or later (see LICENSE).
+rust/src/extensions/. The extension repository reader (lib/net/
+extension_repo.dart) follows Mornye's registry.json contract
+(rust_backend/crates/extensions/src/repository/model.rs). Mornye's code is
+used under the GNU Lesser General Public License version 3; the combined work
+is distributed under the GNU General Public License version 3 or later (see
+LICENSE).
+
+This project includes code derived from liquid-rust
+(https://github.com/al1h3n/liquid-rust):
+
+  liquid-rust
+  Copyright al1h3n
+  SPDX-License-Identifier: MIT OR Apache-2.0
+
+The analytic spring solver and the surface look of the liquid-glass module
+(lib/design/liquid_glass.dart — LiquidSpring, LiquidAnimated, the squircle
+corner shape) are derived from liquid-rust's src/motion.rs and its glass
+rendering model. Used under the MIT OR Apache-2.0 license; the combined work
+remains GPL-3.0-or-later.

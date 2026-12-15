@@ -10,8 +10,8 @@ import 'package:flutter/widgets.dart';
 
 import 'tokens.dart';
 
-/// Paper (light), the night edition, and Cymatic (see DESIGN.md).
-enum ThemeMode { light, night, cymatic }
+/// Paper (light), the night edition, and Kintsugi (see DESIGN.md).
+enum ThemeMode { light, night, kintsugi }
 
 @immutable
 class SoraColors {
@@ -97,27 +97,27 @@ class SoraColors {
     shadowInk: Color(0xFF000000),
   );
 
-  static const cymatic = SoraColors(
-    surface: CymaticPalette.slate,
-    surfaceRaised: CymaticPalette.slateRaised,
-    surfaceSunk: CymaticPalette.slateSunk,
-    text: CymaticPalette.sand,
-    text2: CymaticPalette.sandSoft,
-    text3: CymaticPalette.ash,
-    border: CymaticPalette.node,
-    borderStrong: CymaticPalette.nodeStrong,
-    accent: CymaticPalette.mineral,
-    accentText: CymaticPalette.mineralInk,
-    accentWash: CymaticPalette.mineralWash,
-    ok: CymaticPalette.lichen,
-    focus: CymaticPalette.mineralInk,
+  static const kintsugi = SoraColors(
+    surface: KintsugiPalette.lacquer,
+    surfaceRaised: KintsugiPalette.lacquerRaised,
+    surfaceSunk: KintsugiPalette.lacquerSunk,
+    text: KintsugiPalette.kaolin,
+    text2: KintsugiPalette.kaolinSoft,
+    text3: KintsugiPalette.agedGilt,
+    border: KintsugiPalette.fracture,
+    borderStrong: KintsugiPalette.mended,
+    accent: KintsugiPalette.gold,
+    accentText: KintsugiPalette.brightGold,
+    accentWash: KintsugiPalette.goldWash,
+    ok: KintsugiPalette.moss,
+    focus: KintsugiPalette.brightGold,
     shadowInk: Color(0xFF000000),
   );
 
   static SoraColors forMode(ThemeMode mode) => switch (mode) {
         ThemeMode.light => light,
         ThemeMode.night => night,
-        ThemeMode.cymatic => cymatic,
+        ThemeMode.kintsugi => kintsugi,
       };
 
   /// Interpolated so a theme change can be animated rather than cut.
@@ -257,12 +257,17 @@ class SoraTheme extends InheritedWidget {
   SoraTheme({
     super.key,
     required this.colors,
+    required this.mode,
     required this.reducedMotion,
     required super.child,
   }) : type = SoraTypography(colors.text);
 
   final SoraColors colors;
   final SoraTypography type;
+
+  /// Which of the three styles is up. Pieces restyle by it — for instance the
+  /// Kintsugi icon family (lib/ui/kintsugi_icons.dart) swaps wholesale.
+  final ThemeMode mode;
 
   /// Mirrors `prefers-reduced-motion`. Every animated widget checks it.
   final bool reducedMotion;
@@ -273,6 +278,10 @@ class SoraTheme extends InheritedWidget {
     return t!;
   }
 
+  /// The theme, when one might not be there (an icon in a bare test tree).
+  static SoraTheme? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SoraTheme>();
+
   /// A duration that collapses to zero under reduced motion, so callers do not
   /// each have to branch.
   Duration motion(Duration d) => reducedMotion ? Duration.zero : d;
@@ -280,5 +289,6 @@ class SoraTheme extends InheritedWidget {
   @override
   bool updateShouldNotify(SoraTheme oldWidget) =>
       oldWidget.colors != colors ||
+      oldWidget.mode != mode ||
       oldWidget.reducedMotion != reducedMotion;
 }

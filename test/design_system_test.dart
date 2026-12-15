@@ -113,6 +113,7 @@ void main() {
     test('collapses any duration to zero', () {
       final reduced = SoraTheme(
         colors: SoraColors.light,
+        mode: ThemeMode.light,
         reducedMotion: true,
         child: const SizedBox.shrink(),
       );
@@ -120,6 +121,7 @@ void main() {
 
       final normal = SoraTheme(
         colors: SoraColors.light,
+        mode: ThemeMode.light,
         reducedMotion: false,
         child: const SizedBox.shrink(),
       );

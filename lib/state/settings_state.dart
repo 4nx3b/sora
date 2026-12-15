@@ -26,6 +26,12 @@ class SettingsController extends ChangeNotifier {
   bool _frostedGlass = true;
   bool get frostedGlass => _frostedGlass;
 
+  /// The liquid-glass surface treatment (opt-in): squircle bevel, lit rim,
+  /// specular arc, on top of the frost. Off by default; the flat frost is
+  /// the design's own language and liquid glass is a second face for it.
+  bool _liquidGlass = false;
+  bool get liquidGlass => _liquidGlass;
+
   bool _reduceMotion = false;
   bool get reduceMotion => _reduceMotion;
 
@@ -56,13 +62,13 @@ class SettingsController extends ChangeNotifier {
   int _cacheUsedBytes = 0;
   int get cacheUsedBytes => _cacheUsedBytes;
 
-  /// Night edition on/off; from Cymatic it goes to night.
+  /// Night edition on/off; from Kintsugi it goes to night.
   void toggleTheme() {
     _mode = _mode == ThemeMode.night ? ThemeMode.light : ThemeMode.night;
     notifyListeners();
   }
 
-  /// Paper, Night or Cymatic (Settings > Appearance > Style).
+  /// Paper, Night or Kintsugi (Settings > Appearance > Style).
   void setMode(ThemeMode mode) {
     if (_mode == mode) return;
     _mode = mode;
@@ -71,6 +77,11 @@ class SettingsController extends ChangeNotifier {
 
   void setFrostedGlass(bool on) {
     _frostedGlass = on;
+    notifyListeners();
+  }
+
+  void setLiquidGlass(bool on) {
+    _liquidGlass = on;
     notifyListeners();
   }
 

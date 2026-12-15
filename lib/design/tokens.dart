@@ -123,20 +123,29 @@ abstract final class Frost {
   static const scrim = 3.0;
 }
 
-/// Cymatic: sound made visible, as sand settling into Chladni figures on a
-/// vibrating plate. Slate ground, sand-coloured type, one cool mineral accent.
-/// Contrast measured against all three surfaces (see test/cymatic_test.dart).
-abstract final class CymaticPalette {
-  static const slate = Color(0xFF1D2226);
-  static const slateRaised = Color(0xFF262C31);
-  static const slateSunk = Color(0xFF171B1E);
-  static const sand = Color(0xFFECE3CF);
-  static const sandSoft = Color(0xFFC9C1AE);
-  static const ash = Color(0xFF9AA3A6);
-  static const node = Color(0xFF353D43);
-  static const nodeStrong = Color(0xFF7D878C);
-  static const mineral = Color(0xFF7FD3E0);
-  static const mineralInk = Color(0xFFA6E4EE);
-  static const mineralWash = Color(0xFF1F3A40);
-  static const lichen = Color(0xFF9FD8A3);
+/// Kintsugi: the mended vessel. Lacquer ground, kaolin-bright type, and one
+/// gold seam where the break was. The gold is a mark — a line, a dot at the
+/// joint — never a fill that floods, never a glow. Contrast measured against
+/// all three surfaces (see test/kintsugi_test.dart).
+abstract final class KintsugiPalette {
+  // Lacquer grounds, three depths of the same black.
+  static const lacquer = Color(0xFF171208);
+  static const lacquerRaised = Color(0xFF241D12);
+  static const lacquerSunk = Color(0xFF110B05);
+
+  // Type: kaolin slip, aged paper, faded gilt.
+  static const kaolin = Color(0xFFF0E8D8);
+  static const kaolinSoft = Color(0xFFD8CBB0);
+  static const agedGilt = Color(0xFFA3927A);
+
+  // Fracture hairlines and mended edges.
+  static const fracture = Color(0xFF3A3122);
+  static const mended = Color(0xFF8A7A55);
+
+  // The one mark: kin-gold, one seam.
+  static const gold = Color(0xFFC99A3F);
+  static const brightGold = Color(0xFFE8C268);
+  static const goldWash = Color(0xFF2E2410);
+
+  static const moss = Color(0xFF9FBF7F);
 }

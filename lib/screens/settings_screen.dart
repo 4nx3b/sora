@@ -57,8 +57,8 @@ class SettingsScreen extends StatelessWidget {
             children: [
               const SettingRow(
                 label: 'Style',
-                description: 'Paper, the night edition, or Cymatic: slate and sand, '
-                    'drawn like sound settling on a plate.',
+                description: 'Paper, the night edition, or Kintsugi: lacquer, '
+                    'kaolin and one gold seam, drawn like a mended vessel.',
               ),
               Padding(
                 padding: const EdgeInsets.only(bottom: Space.x3),
@@ -69,7 +69,7 @@ class SettingsScreen extends StatelessWidget {
                     options: const [
                       (ThemeMode.light, 'Paper'),
                       (ThemeMode.night, 'Night'),
-                      (ThemeMode.cymatic, 'Cymatic'),
+                      (ThemeMode.kintsugi, 'Kintsugi'),
                     ],
                     onChanged: settings.setMode,
                     semanticLabel: 'Style',
@@ -93,6 +93,16 @@ class SettingsScreen extends StatelessWidget {
                   value: settings.frostedGlass,
                   onChanged: settings.setFrostedGlass,
                   semanticLabel: 'Frosted glass',
+                ),
+              ),
+              SettingRow(
+                label: 'Liquid glass',
+                description: 'Squircle bevel, lit rim and a specular arc over the '
+                    'frost, after al1h3n/liquid-rust.',
+                trailing: SoraSwitch(
+                  value: settings.liquidGlass,
+                  onChanged: settings.setLiquidGlass,
+                  semanticLabel: 'Liquid glass',
                 ),
               ),
               SettingRow(
