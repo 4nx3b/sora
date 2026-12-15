@@ -167,3 +167,9 @@ The six gaps under the fold above round two still stand, in that order.
   silent error and a wasted sample; in the test it failed outright. The
   pages of the tabs not shown are now `Offstage` (`RenderOffstage` answers
   `paintsChild` correctly), so the hidden page's glass sleeps.
+
+- **CI run on 4620560 is green end to end**: Rust core, Flutter app (analyze +
+  112 tests), Android build — arm64-v8a release APK, 10.3 MB, with the core
+  verified inside. The fix cycle: WidgetsApp's scrollBehavior, the awaited
+  adoptions, the stray comment, then the Offstage fix and the truer bounce
+  measurement.
