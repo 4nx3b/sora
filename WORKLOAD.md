@@ -219,3 +219,90 @@ persistence round trip, and the iOS shell test now asserting the band is
   it is public now (with its own doc note). The Rust tests had already
   passed on the failing run, including the new replay-protocol test.
 - Analyze: `utf8.decode` takes `allowMalformed`, not `allowInvalid`. Fixed.
+
+## Round six: the FEATURES.md backlog
+
+The user's ask: *Look at FEATURES.md and add these options one by one. Don't
+stop until everything is done adding.* Everything "Planned" that could be
+built honestly, was — with the statuses rewritten to what now runs.
+
+### The Rust half (commit a6d72c7)
+
+- **Providers**: JioSaavn (the public api.php — search.getResults,
+  song.getDetails, the DES-ECB media URL decrypted with the key every client
+  ships), SoundCloud (api-v2 search/streams), the user's provider order
+  (`set_order`, ties in the merge resolving by it), and InnerTube search
+  suggestions (music/get_search_suggestions, renderer-name agnostic).
+- **Lyrics sources**: KuGou (krc.kugou.com search/download, the XOR+gzip
+  `.krc` decrypt, KRC→LRC), Musixmatch (matcher/richsync/plain behind the
+  user's token), Genius (API search + the song page's lyrics markup).
+- **Playback**: the preload planner (which upcoming tracks to resolve when).
+- **Audio Lab**: BS.1770-4 gated integrated loudness with the ITU-exact
+  K-weighting (the DeMan shelving form — verified against the spec's own
+  coefficient table to every digit: a full-scale 997 Hz sine reads −3.01 LUFS
+  in the test), a 4x-oversampled true peak, a Hann-FFT octave spectrum, and
+  Symphonia decoding (m4a/AAC, MP3, FLAC, OGG, WAV — new deps `des`, `flate2`,
+  `base64`, `symphonia 0.5.4`). AutoEq graphic rows parsed to the ten ISO
+  bands.
+- **Export**: WebM/Opus→Ogg remux (EBML walk with id/size vints handled
+  separately — block track numbers are marker-included ids, not sizes; the
+  OpusHead preserved, granules from each packet's TOC with the real config
+  table, the Ogg CRC), FLAC-in-MP4→bare FLAC (the stsz/stsc/stco sample
+  table), and MP4 ilst tags (moov rebuilt at the end with a free box of the
+  old size keeping every chunk offset true) + Ogg Vorbis comments. Files
+  cross as paths, so megabyte audio never rides the JSON bridge.
+
+`cargo test` on the crate: 146 passing (110 of them the backlog's), clippy
+`--all-targets -D warnings` clean, rustfmt applied. All of this ran locally
+(rustc 1.100.1, matching CI's stable) before it was committed.
+
+### The app half (commit 000af57)
+
+- **Search**: every enabled source in the user's order — the merge then
+  ranked once through the core; suggestions as tappable chips while typing;
+  any provider's stream resolved (JioSaavn's DES media URL, SoundCloud's
+  progressive URL, Navidrome's `stream.view` with the salt+md5 auth, all in
+  `ProviderClient.sourceFor`).
+- **Playback**: downloads on disk play from there (offline), the queue
+  persists across restarts (the core's session JSON, written on every listen
+  that counts), listens scrobble (ListenBrainz by token; Last.fm with the
+  api key/secret/session-key fields and the md5 signature), the track end
+  advances the queue (the gap that was always there), and `CrossfadeSink`
+  runs two alternating players for the crossfade with the preload feeding
+  the next URI in. audio_service carries the lock-screen controls;
+  audio_session pauses on calls (the settings switch).
+- **The Audio Lab**: the platform equalizer's real bands as live sliders
+  (Android's, on the shared audio session), the AutoEq import, and the
+  analysis of what is playing off its downloaded file — LUFS, dBTP, octave
+  bars.
+- **The library**: Songs (picked files anywhere, a real folder scan where
+  Dart sees the file system), local playlists (create/fill/reorder/persist),
+  the top-tracks playlist, and the Recap tab. Home gets the Explore chips
+  (FEmusic_moods_and_genres, each chip's own params loading its shelf) and
+  the layout editor over its shelves. The artist page carries the Wikipedia
+  bio.
+- **Settings**: sources with their own fields and order; lyrics sources with
+  priority and tokens; integrations; backup over WebDAV; Spotify import;
+  crossfade, pause-on-call, the font, the nav layout editor, incognito and
+  the launch lock; tools — profiles with passcodes, the debug log, the LAN
+  remote (pairing-coded HTTP on the device), the update check, and the Audio
+  Lab.
+- **Fonts**: the design's own faces committed — Instrument Serif, Geist,
+  Geist Mono (all SIL OFL, from Google Fonts' repositories) — and offered as
+  the setting; the iOS style stays on the system face.
+- **The wizard and the lock**: a three-step onboarding at first launch, and
+  the passcode gate when the launch lock is armed.
+
+New deps: `audio_session ^0.1.25`. Tests: 129 passing — the new
+`test/backlog_test.dart` covers the fallback twins (including the krc
+XOR+gzip round trip), the stores, the profiles and the new settings fields.
+
+### Still honestly not done (FEATURES.md says so)
+
+The FX-chain/liveprog Audio Lab (needs a native DSP graph), Cast and
+Android Auto (platform SDKs), Shazam, the Dynamic-Island lyrics, Muzo
+(needs sora-private's backend), Discord (breaks their terms), the
+BetterLyrics/DirectLyrics/YouLyPlus/SimpMusic/Paxsenix lyric clients, the
+InnerTube artist subpages, the story-form Recap, Google-Drive backup, and a
+video canvas background (a real video stream through a video plugin, not
+drawn as if it were there).
