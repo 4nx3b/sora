@@ -78,13 +78,22 @@ jobs:
           # bindgen needs libclang to generate rquickjs bindings for Android.
           sudo apt-get update -qq && sudo apt-get install -y -qq libclang-dev
           rustup target add aarch64-linux-android
-          cargo install cargo-ndk --locked
-          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          # NDK headers reject an unversioned triple (CI #27), so give bindgen
-          # the API level too; 24 is the app's minSdk (rust/cargokit.yaml).
-          export BINDGEN_EXTRA_CLANG_ARGS="--target=aarch64-linux-android24"
+          # Plain cargo with the NDK set up by hand: cargo-ndk exported its own
+          # target-specific bindgen args, which override ours and leave clang
+          # with an unversioned triple that NDK 30 rejects (CI #27, #28).
+          NDK="$ANDROID_NDK_LATEST_HOME"
+          TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+          API=24  # the app's minSdk (rust/cargokit.yaml)
+          export CC_aarch64_linux_android="$TC/bin/aarch64-linux-android${API}-clang"
+          export AR_aarch64_linux_android="$TC/bin/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
+          # 16 KB pages for Android 15+, as Mornye builds.
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
+          export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android="--target=aarch64-linux-android${API} --sysroot=$TC/sysroot"
           cd rust
-          cargo ndk -t arm64-v8a -P 24 -o ../android/app/src/main/jniLibs build --release
+          cargo build --release --target aarch64-linux-android
+          mkdir -p ../android/app/src/main/jniLibs/arm64-v8a
+          cp target/aarch64-linux-android/release/libsora_core.so ../android/app/src/main/jniLibs/arm64-v8a/
           ls -la ../android/app/src/main/jniLibs/arm64-v8a
       - name: Build release APK (arm64-v8a only)
         # No debug build. flutter create signs release with the debug key, so the
