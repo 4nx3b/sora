@@ -31,6 +31,10 @@ class SettingsController extends ChangeNotifier {
   /// True once [restore] has run; until then the screen shows the defaults.
   bool _restored = false;
 
+  /// Whether [restore] finished — the launch path's own guardrail test
+  /// reads it, and so can anything that waits for the real settings.
+  bool get restored => _restored;
+
   ThemeMode _style = ThemeMode.paper;
   ThemeMode get style => _style;
 
@@ -270,12 +274,37 @@ class SettingsController extends ChangeNotifier {
       _restoreBacklog(saved);
     }
     notifyListeners();
-    // The core and the search flow learn what was restored.
-    await _core.setSoundcloudClientId(_soundcloudClientId);
-    await _core.setLyricsTokens(musixmatch: _musixmatchToken, genius: _geniusToken);
-    await _core.setProviderOrder(_providerOrder);
+    // The core and the search flow learn what was restored — best-effort,
+    // every one of them: restore() runs inside main()'s Future.wait, where
+    // one thrown error meant runApp never ran and the app stayed on its
+    // launch screen forever (the provider-order bridge did exactly that,
+    // before the core took ids).
+    await _pushRestoredToCore();
     _applyProviderConfig();
     _applyLiveConfig();
+  }
+
+  /// Nothing here may throw: the settings are already read; a core that
+  /// refuses one call loses that one thing, not the launch.
+  Future<void> _pushRestoredToCore() async {
+    try {
+      await _core.setSoundcloudClientId(_soundcloudClientId);
+    } on Object {
+      // the client id stays set in the settings only
+    }
+    try {
+      await _core.setLyricsTokens(
+        musixmatch: _musixmatchToken,
+        genius: _geniusToken,
+      );
+    } on Object {
+      // tokens stay set in the settings only
+    }
+    try {
+      await _core.setProviderOrder(_providerOrder);
+    } on Object {
+      // the Dart-side ProviderConfig still orders every search
+    }
   }
 
   /// The crossfade length and the scrobbling tokens, pushed to wherever

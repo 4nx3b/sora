@@ -33,6 +33,18 @@ impl ProviderKind {
         }
     }
 
+    /// The id back to the kind; unknown ids (the Dart side orders its own,
+    /// wider list) are None, and the caller ignores them.
+    pub fn from_id(id: &str) -> Option<ProviderKind> {
+        Some(match id {
+            "innertube" => ProviderKind::InnerTube,
+            "jiosaavn" => ProviderKind::JioSaavn,
+            "navidrome" => ProviderKind::Navidrome,
+            "local" => ProviderKind::Local,
+            _ => return None,
+        })
+    }
+
     pub fn label(&self) -> &'static str {
         match self {
             ProviderKind::InnerTube => "YouTube Music",
@@ -1119,6 +1131,16 @@ mod soundcloud_tests {
 #[cfg(test)]
 mod provider_order_tests {
     use super::*;
+
+    #[test]
+    fn ids_map_back_to_kinds_and_unknowns_are_none() {
+        assert_eq!(ProviderKind::from_id("innertube"), Some(ProviderKind::InnerTube));
+        assert_eq!(ProviderKind::from_id("local"), Some(ProviderKind::Local));
+        assert_eq!(ProviderKind::from_id("jiosaavn"), Some(ProviderKind::JioSaavn));
+        // The Dart side's own list is wider; its extras map to nothing.
+        assert_eq!(ProviderKind::from_id("soundcloud"), None);
+        assert_eq!(ProviderKind::from_id("InnerTube"), None, "casing is the id's");
+    }
 
     #[test]
     fn the_users_order_moves_the_enabled_providers() {

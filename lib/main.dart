@@ -8,6 +8,8 @@
 /// otherwise.
 library;
 
+import 'dart:async' show unawaited;
+
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -56,23 +58,34 @@ Future<void> main() async {
     lyrics: LyricsClient(),
   );
   sink.onEnded = player.sinkEnded;
-  await Future.wait([
-    settings.restore(),
-    YtmSession.instance.restore(),
-    player.restoreSession(),
-    PlaylistStore.instance.restore(),
-    LocalLibrary.instance.restore(),
-    ProfileStore.instance.restore(),
-    DebugLog.instance.restore(),
-  ]);
 
-  // Background playback, the lock-screen controls and the call-aware pause
-  // (FEATURES.md, "Background playback", "Pause on call").
-  await attachMediaServices(player, pauseOnCall: () => settings.pauseOnCall);
+  // Everything read back before the first frame — best-effort, every one of
+  // them: this Future.wait is on the launch path, where one thrown error (a
+  // corrupt file, a core call the native side refuses) meant runApp never
+  // ran and the app stayed on its launch screen forever. The round-six APK
+  // hung exactly that way — restore() pushed the provider order to the core
+  // as ids serde could not read.
+  Future<void> guarded(Future<void> f) => f.catchError((Object _) {});
+  await Future.wait([
+    guarded(settings.restore()),
+    guarded(YtmSession.instance.restore()),
+    guarded(player.restoreSession()),
+    guarded(PlaylistStore.instance.restore()),
+    guarded(LocalLibrary.instance.restore()),
+    guarded(ProfileStore.instance.restore()),
+    guarded(DebugLog.instance.restore()),
+  ]);
 
   runApp(SoraApp(
     player: player,
     settings: settings,
     onboarding: !settings.onboarded,
   ));
+
+  // Background playback, the lock-screen controls and the call-aware pause
+  // (FEATURES.md, "Background playback", "Pause on call") — attached after
+  // the first frame, off the launch path: a platform service that never
+  // answers now degrades to no lock-screen controls, not a frozen launch
+  // screen. attachMediaServices already swallows its own errors.
+  unawaited(attachMediaServices(player, pauseOnCall: () => settings.pauseOnCall));
 }

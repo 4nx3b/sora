@@ -594,9 +594,18 @@ pub fn parse_suggestions(body: String) -> Vec<String> {
     engine().lock().innertube.parse_suggestions(&body)
 }
 
-/// The user's provider order; ties in the merge resolve by it.
-pub fn set_provider_order(order: Vec<ProviderKind>) {
-    engine().lock().providers.set_order(&order);
+/// The user's provider order, as the ids the Dart side carries
+/// ("innertube", "jiosaavn", …). Unknown ids — the Dart list is wider than
+/// the core's kinds — are ignored, and the enabled providers reordered.
+///
+/// The ids, never serde's enum variant names: the first version of this
+/// took `Vec<ProviderKind>` and serde refused the lowercase ids, the
+/// exception walked out of `restore` into `main`, and the app never
+/// reached `runApp` — the launch screen stayed forever.
+pub fn set_provider_order(order: Vec<String>) {
+    let kinds: Vec<ProviderKind> =
+        order.iter().filter_map(|id| ProviderKind::from_id(id)).collect();
+    engine().lock().providers.set_order(&kinds);
 }
 
 // ── JioSaavn ──
