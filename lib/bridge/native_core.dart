@@ -78,6 +78,10 @@ class NativeCore implements SoraCore {
     }
   }
 
+  /// Raw access for features with no SoraCore method (the extension calls).
+  Object? invokeRaw(String method, [Map<String, Object?> args = const {}]) =>
+      _invoke(method, args);
+
   // engine
   @override
   Future<void> initEngine({required int cacheBudgetBytes}) async =>

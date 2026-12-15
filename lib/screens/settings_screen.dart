@@ -17,6 +17,7 @@ import '../state/settings_state.dart';
 import '../ui/controls.dart';
 import '../ui/icons.dart';
 import '../ui/icons_extra.dart';
+import 'extensions_screen.dart';
 import 'queue_screen.dart';
 import 'session_screens.dart';
 
@@ -196,6 +197,14 @@ class SettingsScreen extends StatelessWidget {
                 description: 'Which catalogues are searched.',
                 onTap: () => Navigator.of(context).push(
                   _route((_) => ProvidersScreen(settings: settings)),
+                ),
+              ),
+              SettingRow(
+                icon: SoraIconsExtra.providers,
+                label: 'Extensions',
+                description: 'Install and manage Mornye plugins.',
+                onTap: () => Navigator.of(context).push(
+                  _route((_) => const ExtensionsScreen()),
                 ),
               ),
             ],
