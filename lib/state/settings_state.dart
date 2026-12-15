@@ -63,6 +63,11 @@ class SettingsController extends ChangeNotifier {
   bool get dataSaver => _dataSaver;
 
   bool _gaplessPlayback = true;
+
+  /// The canvas-style video background in the player (FEATURES.md,
+  /// "Canvas / artist video"): a real video-only stream, muted and looped.
+  bool _canvas = false;
+  bool get canvas => _canvas;
   bool get gaplessPlayback => _gaplessPlayback;
 
   bool _showFormatBadge = false;
@@ -261,6 +266,7 @@ class SettingsController extends ChangeNotifier {
       if (saved['gaplessPlayback'] is bool) {
         _gaplessPlayback = saved['gaplessPlayback']! as bool;
       }
+      if (saved['canvas'] is bool) _canvas = saved['canvas']! as bool;
       if (saved['showFormatBadge'] is bool) {
         _showFormatBadge = saved['showFormatBadge']! as bool;
       }
@@ -417,6 +423,7 @@ class SettingsController extends ChangeNotifier {
         'offline': _offline,
         'dataSaver': _dataSaver,
         'gaplessPlayback': _gaplessPlayback,
+        'canvas': _canvas,
         'showFormatBadge': _showFormatBadge,
         'glassTint': _glassTintColor?.toARGB32(),
         'glassTintStrength': _glassTintStrength,
@@ -557,6 +564,12 @@ class SettingsController extends ChangeNotifier {
 
   void setGaplessPlayback(bool on) {
     _gaplessPlayback = on;
+    notifyListeners();
+    _save();
+  }
+
+  void setCanvas(bool on) {
+    _canvas = on;
     notifyListeners();
     _save();
   }

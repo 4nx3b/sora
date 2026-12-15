@@ -337,6 +337,9 @@ class _Shell extends StatelessWidget {
           Positioned.fill(
             child: PlayerSheet(
               controller: player,
+              // The canvas video background's switch (FEATURES.md, "Canvas /
+              // artist video"); without settings the drawn art stays.
+              settings: _settings,
               // Nav item row (56) + its bottom padding + the safe area + a gap.
               collapsedBottom: 56 +
                   Space.x3 +

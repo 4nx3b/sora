@@ -131,7 +131,7 @@ Status key:
 | Muzo social: profiles, friends, chat (muzo/) | Not portable | depends on sora-private's own backend service, which this app has no access to |
 | Devices / remote control / LAN pairing (devices/, remote/) | Ported | A pairing-coded HTTP endpoint on the device: status, play, pause, next, previous — the code shown in Settings > Tools while it runs (`lib/state/lan_remote.dart`) |
 | Shazam-style recognition (shazamkit, recognition/) | Not portable | ShazamKit is Apple/Android SDK under Apple licensing |
-| Canvas / artist video (appleCanvas, canvas, artistvideo) | Partial | The track's art carries the player; a video background needs a second, video-only stream through a video plugin — planned, not drawn as if it were there |
+| Canvas / artist video (appleCanvas, canvas, artistvideo) | Ported | A real video-only stream through the `video_player` plugin — the second stream the note asked for: the smallest video format of the track's own player response, muted and looped in the player's art place, behind the Settings > Playback "Video background" switch; off or unresolvable, the drawn art stays (`lib/ui/video_background.dart`, `lib/ui/player_sheet.dart`) |
 | Wikipedia artist bio | Ported | The REST summary on the artist page |
 | Update checker / changelog (update/) | Ported | Against this repository's releases (Settings > Tools; `lib/net/integrations.dart` UpdateCheck) |
 | Home-screen widget, always-on display, floating window (widget/, aod/, floating/) | Not portable | Android system surfaces outside Flutter |

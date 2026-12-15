@@ -300,5 +300,7 @@ const _artistPage = '''
           "browseId": "UCMera", "pageType": "MUSIC_PAGE_TYPE_ARTIST"}}
       }}
     ]}}
-]}}
+]}
+  test('the canvas video is the smallest playable video format', () {
+    const body = }
 ''';

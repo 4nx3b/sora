@@ -1015,3 +1015,38 @@ bool _isYear(String s) {
   if (s.length != 4 || int.tryParse(s) == null) return false;
   return s.startsWith('19') || s.startsWith('20');
 }
+
+// ── the canvas background: a real video stream ─────────────────────────────
+
+/// The canvas background's URL out of a `player` response: the smallest
+/// video format the response offers with a direct URL — a canvas-sized loop,
+/// the cheapest thing every device decodes. Null when the response is not
+/// playable or carries only signed (cipher) URLs; the drawn art stays.
+String? pickVideoUrl(String body) {
+  final root = _decode(body);
+  if (root is! Map<String, Object?>) return null;
+  final status = _at(root, ['playabilityStatus', 'status']);
+  if (status is String && status != 'OK') return null;
+  final formats = _at(root, ['streamingData', 'adaptiveFormats']);
+  if (formats is! List<Object?>) return null;
+
+  String? best;
+  var bestArea = 1 << 30;
+  for (final f in formats) {
+    if (f is! Map<String, Object?>) continue;
+    final mime = f['mimeType'];
+    if (mime is! String || !mime.startsWith('video/')) continue;
+    final url = f['url'];
+    if (url is! String || url.isEmpty) continue;
+    final width = f['width'];
+    final height = f['height'];
+    final area = width is int && height is int ? width * height : 0;
+    // An unlabelled size sorts last; among the labelled ones, the smallest.
+    final score = area > 0 ? area : 1 << 29;
+    if (score < bestArea) {
+      bestArea = score;
+      best = url;
+    }
+  }
+  return best;
+}

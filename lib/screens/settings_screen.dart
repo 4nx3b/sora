@@ -232,6 +232,16 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
               SettingRow(
+                label: 'Video background',
+                description: 'A canvas-style loop of the track's own video '
+                    'where the art sits, streamed and muted.',
+                trailing: SoraSwitch(
+                  value: settings.canvas,
+                  onChanged: settings.setCanvas,
+                  semanticLabel: 'Video background',
+                ),
+              ),
+              SettingRow(
                 label: 'Show audio format',
                 description: 'A codec and bitrate badge in the player.',
                 trailing: SoraSwitch(

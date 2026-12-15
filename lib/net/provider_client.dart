@@ -308,6 +308,25 @@ class ProviderClient {
     return tracks.isEmpty ? null : tracks;
   }
 
+  /// The canvas background's video URL (FEATURES.md, "Canvas / artist
+  /// video"): the smallest video format of the same player response the
+  /// audio resolves through, or null when there is none playable. Muted and
+  /// looped by the widget — the audio stream stays the player's own.
+  Future<String?> videoUrl(Track track) async {
+    if (!track.id.startsWith(_innertubePrefix)) return null;
+    final videoId = track.id.substring(_innertubePrefix.length);
+    for (final request in [
+      innertube.playerRequest(videoId, innertube.InnerTubeClient.androidVr),
+      innertube.playerRequest(videoId, innertube.InnerTubeClient.ios),
+    ]) {
+      final body = await _send(request);
+      if (body == null) continue;
+      final url = innertube.pickVideoUrl(body);
+      if (url != null) return url;
+    }
+    return null;
+  }
+
   // ── the account's library, all signed-in ──
 
   /// The account's liked songs, or null when signed out or unreachable.
