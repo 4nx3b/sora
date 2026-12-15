@@ -62,6 +62,13 @@ class SoraNavBar extends StatelessWidget {
           selectedIndex: index,
           onSelected: _select,
           onReselected: (i) => _select(i),
+          // The bar keeps the style's own face — light in the light theme,
+          // dark in the dark — and never turns with what scrolls under it:
+          // the adaptive sampling UIKit's bars use is what made the bar's
+          // background flip light or dark as content passed beneath it. The
+          // constant band it floats over (lib/app.dart) is all it would
+          // sample anyway.
+          adaptive: false,
           brightness: theme.dark ? Brightness.dark : Brightness.light,
         ),
       );

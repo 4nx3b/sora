@@ -25,9 +25,14 @@ under Mornye's repository-level COPYING):
   derived from Mornye's lib/theme/app_motion.dart (MornyeMotion). The tab
   fade-through of lib/app.dart follows Mornye's main_shell.dart
   (_fadeThroughToCurrentTab), and the player's spring settle follows its
-  mini_player.dart. Used under the GNU General Public License version 3; the
-  combined work is distributed under the GNU General Public License version
-  3 or later (see LICENSE).
+  mini_player.dart. The page scrolling of lib/design/scroll_physics.dart
+  (GlideBounceScrollPhysics and its glide-then-bounce simulation) is
+  derived from Mornye's lib/theme/app_scroll_physics.dart
+  (AndroidGlideScrollPhysics, _GlideThenBounce) and applied through
+  lib/app.dart the way Mornye's app.dart applies its _FluidScrollBehavior.
+  Used under the GNU General Public License version 3; the combined work is
+  distributed under the GNU General Public License version 3 or later (see
+  LICENSE).
 
 The iOS style (Settings > Appearance > iOS) is drawn by the liquidum
 package:

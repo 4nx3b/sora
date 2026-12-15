@@ -22,6 +22,7 @@ import 'audio/audio_sink.dart';
 import 'data/sample_catalogue.dart' as catalogue;
 import 'design/frost.dart';
 import 'design/motion.dart';
+import 'design/scroll_physics.dart';
 import 'design/theme.dart';
 import 'design/tokens.dart';
 import 'net/lyrics_client.dart';
@@ -140,6 +141,11 @@ class _SoraAppState extends State<SoraApp> {
                   title: 'Sora',
                   color: colors.surface,
                   navigatorKey: _navigator,
+                  // Mornye's scrolling on every page: the glide between the
+                  // ends, the bounce at them (lib/design/scroll_physics.dart).
+                  scrollBehavior: SoraScrollBehavior(
+                    reducedMotion: theme.reducedMotion,
+                  ),
                   // No Material/Cupertino: the design system supplies every
                   // surface, so the app is built on WidgetsApp directly.
                   textStyle: theme.type.md,
@@ -216,25 +222,50 @@ class _Shell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = SoraTheme.of(context).colors;
+    final theme = SoraTheme.of(context);
+    final c = theme.colors;
     return Container(
-      color: colors.surface,
+      color: c.surface,
       child: Stack(
         children: [
-          // The pages are the backdrop every piece of glass floats over —
-          // liquidum's `GlassBackdrop`. All the glass over them then reads
-          // the screen once for its frost instead of once each, which is
-          // what keeps a screen with many glass smooth, and it lets small
-          // glass tell how bright what is under it is.
+          // The pages. They are not the glass's backdrop in the iOS style:
+          // the standing glass (mini player, tab bar) reads the constant band
+          // below instead, so its colour never follows what scrolls past —
+          // and nothing reads the scrolling pages for luminance, which every
+          // 50ms was re-snapshotting the whole screen for.
           Positioned.fill(
-            child: GlassBackdrop(
-              child: _Screens(
-                tab: tab,
-                player: player,
-                settings: settings,
-                homeFeed: homeFeed,
-              ),
+            child: _Screens(
+              tab: tab,
+              player: player,
+              settings: settings,
+              homeFeed: homeFeed,
             ),
+          ),
+          // The constant band the mini player and the nav bar sit over: a
+          // strip of the theme's own surface, so both read constant colour
+          // in the light theme and constant colour in the dark — never the
+          // content scrolling under them. In the iOS style it is its own
+          // GlassBackdrop: the glass over it shares one read of a strip that
+          // never changes, so the bar stops sampling the live pages
+          // entirely.
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: kBottomInset + MediaQuery.paddingOf(context).bottom,
+            child: theme.isIos
+                ? GlassBackdrop(
+                    child: ColoredBox(
+                      key: const ValueKey('sora-constant-band'),
+                      color: c.surface,
+                      child: const SizedBox.expand(),
+                    ),
+                  )
+                : ColoredBox(
+                    key: const ValueKey('sora-constant-band'),
+                    color: c.surface,
+                    child: const SizedBox.expand(),
+                  ),
           ),
           // Nav bar below the player in paint order, so the expanded sheet
           // covers it rather than the tab bar punching through it.

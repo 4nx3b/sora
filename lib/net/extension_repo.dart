@@ -137,6 +137,25 @@ class ExtensionRegistryClient {
 /// registry URL, or something else that is taken as it is.
 enum RegistryLocation { direct, github }
 
+/// Repository links, resolved the way Mornye's Repo tab resolves them ──
+
+/// What a user pasted, made a URL: `github.com/<owner>/<repo>` and
+/// `www.github.com/<owner>/<repo>` get their `https://` and lose the `www.`
+/// — phones' share sheets and keyboards rarely include a scheme, and the
+/// screen's own example shows the bare form.
+String normalizeRepositoryInput(String input) {
+  var raw = input.trim();
+  if (raw.startsWith('www.github.com/')) {
+    raw = 'https://github.com/${raw.substring('www.github.com/'.length)}';
+  } else if (raw.startsWith('github.com/')) {
+    raw = 'https://$raw';
+  } else if (raw.startsWith('https://www.github.com/') ||
+      raw.startsWith('http://www.github.com/')) {
+    raw = raw.replaceFirst('://www.github.com/', '://github.com/');
+  }
+  return raw;
+}
+
 /// Parses an input into a registry location, as Mornye's `registry_location`
 /// does (rust_backend/crates/extensions/src/repository/urls.rs): a
 /// `github.com/<owner>/<repo>` page — with or without `/tree/<ref>` —
@@ -145,7 +164,7 @@ enum RegistryLocation { direct, github }
 /// a scheme is used as it is.
 ({RegistryLocation kind, String? owner, String? repo, String? ref, String url})
     registryLocation(String input) {
-  final raw = input.trim();
+  final raw = normalizeRepositoryInput(input);
   if (raw.contains('raw.githubusercontent.com')) {
     return (
       kind: RegistryLocation.direct,
@@ -256,4 +275,20 @@ List<String> _jsdelivrTwins(String url) {
 String? jsdelivrMirror(String url) {
   final twins = _jsdelivrTwins(url);
   return twins.isEmpty ? null : twins.first;
+}
+
+/// api.github.com's contents endpoint serving the same file as a
+/// raw.githubusercontent.com URL — the last resort for networks where
+/// neither raw.githubusercontent.com nor jsDelivr resolve, as
+/// api.github.com is a different host with different DNS. The response is
+/// JSON with the file's bytes in base64, which the caller decodes; the
+/// endpoint answers the file's *current* state, so the `ref` is pinned in
+/// the query.
+String? githubApiTwin(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri == null || uri.host != 'raw.githubusercontent.com') return null;
+  final segments = uri.pathSegments;
+  if (segments.length < 4) return null;
+  return 'https://api.github.com/repos/${segments[0]}/${segments[1]}'
+      '/contents/${segments.skip(3).join('/')}?ref=${segments[2]}';
 }

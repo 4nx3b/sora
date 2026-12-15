@@ -11,7 +11,6 @@ import 'package:flutter/widgets.dart';
 import 'package:liquidum/liquidum.dart';
 
 import '../design/motion.dart';
-import '../design/ios_glass.dart' show IosGlassPanel;
 
 import '../design/theme.dart';
 import '../design/tokens.dart';
@@ -353,8 +352,12 @@ class SettingGroup extends StatelessWidget {
     final theme = SoraTheme.of(context);
     final c = theme.colors;
 
-    // In the iOS style the group is one panel of Liquid Glass, pinned to the
-    // style's own face and carrying the user's tint (lib/design/ios_glass.dart).
+    // In the iOS style the group is an opaque card, as UIKit's own settings
+    // lists draw them: glass belongs to the bars and the sheets, not to a
+    // list of cards that scrolls — a frosted panel per group was re-blurring
+    // the whole settings page on every scroll frame, which is what made it
+    // crawl. The card keeps the style's own corners, so the Liquid glass
+    // corner-radius setting still shapes it.
     Widget Function(Widget) frame = (Widget body) => DecoratedBox(
           decoration: BoxDecoration(
             color: c.surfaceRaised,
@@ -364,10 +367,18 @@ class SettingGroup extends StatelessWidget {
           child: body,
         );
     if (theme.isIos) {
-      frame = (Widget body) => IosGlassPanel(
-            radius: Radii.lg.x,
+      final radius =
+          (Radii.lg.x * theme.glassRadiusScale).clamp(0.0, 36.0);
+      frame = (Widget body) => Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.x2),
-            child: body,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: c.surfaceRaised,
+                borderRadius: BorderRadius.circular(radius),
+                border: Border.all(color: c.border),
+              ),
+              child: body,
+            ),
           );
     }
 

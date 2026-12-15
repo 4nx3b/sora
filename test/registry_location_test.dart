@@ -26,6 +26,28 @@ void main() {
         'https://cdn.jsdelivr.net/gh/mornyeapp/Mornye-Extension@trunk/registry.json');
   });
 
+  test('a github link without the scheme resolves too', () async {
+    // Phones' share sheets and keyboards rarely include one, and the
+    // screen's own example shows the bare form.
+    final urls = await registryCandidates(
+        'github.com/mornyeapp/Mornye-Extension', fixed(200));
+    expect(
+      urls.first,
+      'https://raw.githubusercontent.com/mornyeapp/Mornye-Extension/trunk/registry.json',
+    );
+    expect(urls.last,
+        'https://cdn.jsdelivr.net/gh/mornyeapp/Mornye-Extension@trunk/registry.json');
+  });
+
+  test('a www-prefixed github link loses the www', () async {
+    final urls = await registryCandidates(
+        'www.github.com/mornyeapp/Mornye-Extension', fixed(200));
+    expect(
+      urls.first,
+      'https://raw.githubusercontent.com/mornyeapp/Mornye-Extension/trunk/registry.json',
+    );
+  });
+
   test('a github tree URL pins the ref it names', () async {
     final urls = await registryCandidates(
         'https://github.com/mornyeapp/Mornye-Extension/tree/'
@@ -72,5 +94,17 @@ void main() {
       'https://cdn.jsdelivr.net/gh/a/b@c/file.sflx',
     );
     expect(jsdelivrMirror('https://example.com/file.sflx'), isNull);
+  });
+
+  test('api.github.com twins exist for raw.githubusercontent URLs', () {
+    // The third host of the chain, for networks where the raw host and its
+    // jsDelivr mirror both refuse.
+    expect(
+      githubApiTwin(
+          'https://raw.githubusercontent.com/a/b/main/extensions/x.sflx'),
+      'https://api.github.com/repos/a/b/contents/extensions/x.sflx?ref=main',
+    );
+    expect(githubApiTwin('https://example.com/file.sflx'), isNull);
+    expect(githubApiTwin('https://raw.githubusercontent.com/a/b'), isNull);
   });
 }

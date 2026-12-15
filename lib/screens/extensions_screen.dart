@@ -62,10 +62,12 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
   }
 
   Future<void> _installFile() async {
-    final files = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['mornye-ext', 'sflx', 'zip', 'json'],
-    );
+    // No extension filter, on purpose: Android's file manager greys a file
+    // out unless its MIME type matches the filter — and `.mornye-ext` and
+    // `.sflx` have no MIME type the manager knows, so every package was
+    // unselectable. Any file can be picked now; the package is validated
+    // when it is opened (ExtensionsController._unpack).
+    final files = await FilePicker.pickFiles(type: FileType.any);
     if (files.isEmpty) return;
     final path = files.single.path;
     if (path == null) return;

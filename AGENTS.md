@@ -14,7 +14,9 @@ sora is GPL-3.0-or-later and deliberately carries other people's work:
   and the lyric scroll motions (`lib/mornye/`) under LGPL-3.0-only; the
   springs and tab/player motion (`SoraSprings` in `lib/design/motion.dart`,
   the fade-through in `lib/app.dart`, the player's spring settle in
-  `lib/ui/player_sheet.dart`) under GPL-3.0. Copied or adapted files keep
+  `lib/ui/player_sheet.dart`) and the page scrolling
+  (`GlideBounceScrollPhysics` in `lib/design/scroll_physics.dart`) under
+  GPL-3.0. Copied or adapted files keep
   their header comment naming origin and license; the NOTICE file lists
   them. Never strip those headers, never delete NOTICE, never reword the
   credits.

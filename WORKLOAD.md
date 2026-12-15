@@ -107,3 +107,42 @@ The six gaps below the fold above still stand, in that order.
   (Glass's `brightness`/`tint`/`radius`, `GlassBackdrop`, `GlassBrightness`
   as `ValueWidgetBuilder<double>`, `GlassSlider`'s 0–1 defaults,
   `showGlassSheet`'s detents) rather than assumed.
+
+---
+
+# Round four — the settings page's speed, the standing glass's colour, Mornye's bounce, and the extensions' two ways in
+
+Last updated: 2026-12-15, night. Filed after the user ran round three's
+build: the settings page still crawled in the iOS style, the nav bar's and
+mini player's background colour changed as the page scrolled, there was no
+bounce in the page scroll, and extensions still would not install by link or
+by file.
+
+| # | Ask | Diagnosis | Fix |
+|---|---|---|---|
+| 1 | The settings page is extremely laggy in the iOS style | Two standing costs. (a) `GlassTabBar` samples the backdrop under it every 50ms — and the sample area's luma changes as the list scrolls, so the shared `GlassBackdrop` snapshot was re-drawn and read back every 50ms on every screen of the app, scrolling or not. (b) Every `SettingGroup` was a `Glass` panel; glass in a scrolling list re-frosts every frame, and a settings page carries ~7 of them plus a dozen glass switches and sliders. | (a) The standing glass no longer reads the pages at all: a **constant band** of the theme's own surface — the strip the mini player and nav bar sit in — is the glass's own `GlassBackdrop` (lib/app.dart). Its content never changes, so its snapshot is drawn once and cached: the 50ms read-back churn is gone entirely, on every screen. (b) In the iOS style a `SettingGroup` is now an opaque card, as UIKit's own settings lists draw them — glass belongs to the bars and sheets, not to a scrolling list. The Liquid glass corner-radius setting still shapes the card. The controls stay glass (a switch's lens is a small, cheap raster pass). |
+| 2 | The nav bar's and mini player's background colour changes when the page scrolls; it should be constant per theme | liquidum's UIKit behaviour, working as designed: glass up to 64pt follows what is behind it — `GlassTabBar` adapts its face (and its colour inputs) to the backdrop's luminance, and `Glass(brightness:)` pins the face but not the colour inputs. The pill's and bar's zone read the *scrolling pages*. | The constant band (above) is what both read now: constant colour in the light theme, constant in the dark, whatever scrolls past. The tab bar is also pinned (`adaptive: false`) so its face never flips, and the mini player's glass was already pinned. The band exists in both styles: Paper's frost frosts it just the same. |
+| 3 | Bounce physics in the page scroll, dynamic by scroll speed, like Mornye | Mornye's own physics (`lib/theme/app_scroll_physics.dart`, GPL-3.0): Android's glide between the ends of a list, handing the velocity it still carries into the bounce's spring at the end — so a slow flick nudges the edge and a fast one rides deep into it. | Ported to `lib/design/scroll_physics.dart` (`GlideBounceScrollPhysics` + the glide-then-bounce simulation; NOTICE credited) and applied app-wide through `WidgetsApp`'s `scrollBehavior` (`SoraScrollBehavior`), so every page and every pushed screen glides and bounces. Under reduced motion the bounce is dropped. The poster shelves keep their snap physics. |
+| 4 | Extensions still cannot be added — links do not work, and the file manager will not select the file | (a) The link parser required the exact `https://github.com/` prefix, but the screen's own example shows the bare `github.com/...` form — a scheme-less paste died as "not a URL". (b) `FilePicker.pickFiles(type: custom, allowedExtensions: [.mornye-ext, .sflx, ...])`: Android's file manager greys out files whose extension it cannot map to a MIME type — `.mornye-ext` and `.sflx` — so every package was unselectable. (c) raw.githubusercontent.com (and jsDelivr after it) is unreachable on some networks, and there was no third host. | (a) `normalizeRepositoryInput`: `github.com/o/r` and `www.github.com/o/r` get their scheme and lose the `www.`. (b) The picker is `FileType.any` — anything can be chosen; the package is validated when opened (`_unpack` demands a zip with a manifest and a script). (c) A third host in the chain: api.github.com's contents endpoint (`githubApiTwin`), for both the registry and the package bytes — a different host with different DNS from both of the first two. |
+
+New files: `lib/design/scroll_physics.dart`, `test/scroll_physics_test.dart`,
+`test/ios_shell_test.dart`. No new dependencies; no Rust changes; the
+settings schema is untouched.
+
+## Known gaps (carried)
+
+The six gaps under the fold above round two still stand, in that order.
+
+## Verification (round four)
+
+- The Mornye physics port is line-faithful to
+  `lib/theme/app_scroll_physics.dart` (verified against the cloned source),
+  and its behaviour is asserted: a flick glides and settles inside the ends;
+  the list bounces past its end and springs back; a four-times-faster flick
+  bounces at least half again as deep.
+- The band is asserted by `test/ios_shell_test.dart`: it exists, in the
+  theme's own surface colour, tall enough for the standing glass's zone, and
+  it — not the pages — is the `GlassBackdrop` in the iOS shell.
+- The link normalization and the api.github.com twin are asserted in
+  `test/registry_location_test.dart`. CI runs analyze and the whole suite
+  again; watch the run before calling this round done.

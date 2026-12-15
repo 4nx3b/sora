@@ -13,6 +13,12 @@
 ///  * a package file already downloaded to the device (`.mornye-ext`,
 ///    `.sflx`, or a zip of the same shape), unzipped with package:archive
 ///    before the same load-and-save step runs.
+///
+/// Both network paths run the same three-host chain —
+/// raw.githubusercontent.com, jsDelivr's mirror, then api.github.com's
+/// contents endpoint — because a phone on a network that cannot resolve the
+/// first two can still reach the third, which is a different host with
+/// different DNS.
 library;
 
 import 'dart:convert';
@@ -172,10 +178,11 @@ class ExtensionsController extends ChangeNotifier {
   // ── repositories ──
 
   /// Resolves what the user typed — a repository link like
-  /// `github.com/mornyeapp/Mornye-Extension` or a registry URL — to its
-  /// registry, and returns it for the caller to list. The link is remembered
-  /// so the repository can be re-browsed after a restart. Null when no
-  /// candidate URL could be fetched; [error] carries the reason.
+  /// `github.com/mornyeapp/Mornye-Extension` (with or without the `https://`)
+  /// or a registry URL — to its registry, and returns it for the caller to
+  /// list. The link is remembered so the repository can be re-browsed after
+  /// a restart. Null when no candidate URL could be fetched; [error] carries
+  /// the reason.
   Future<ExtensionRegistry?> addRepository(String repoUrl) async {
     _busy = true;
     _error = null;
@@ -188,11 +195,7 @@ class ExtensionsController extends ChangeNotifier {
           final body = await _get(candidate);
           final registry = parseRegistry(body!);
           if (registry.entries.isNotEmpty) {
-            if (!_repos.contains(repoUrl.trim())) {
-              _repos.add(repoUrl.trim());
-              await _saveRepos();
-            }
-            return registry;
+            return _adopted(repoUrl, registry);
           }
           lastError = FormatException(
               '$candidate has no installable extensions');
@@ -202,6 +205,12 @@ class ExtensionsController extends ChangeNotifier {
           lastError = e;
         }
       }
+      // The last resort: api.github.com's contents endpoint, a different
+      // host with different DNS from both of the candidates above.
+      final viaApi = await _registryViaGithubApi(candidates.first);
+      if (viaApi != null && viaApi.entries.isNotEmpty) {
+        return _adopted(repoUrl, viaApi);
+      }
       _error = 'Repository failed: $lastError';
       return null;
     } on Object catch (e) {
@@ -210,6 +219,50 @@ class ExtensionsController extends ChangeNotifier {
     } finally {
       _busy = false;
       notifyListeners();
+    }
+  }
+
+  /// Remembers [repoUrl] as browsed, and hands [registry] back.
+  Future<ExtensionRegistry> _adopted(
+      String repoUrl, ExtensionRegistry registry) async {
+    if (!_repos.contains(repoUrl.trim())) {
+      _repos.add(repoUrl.trim());
+      await _saveRepos();
+    }
+    return registry;
+  }
+
+  /// The registry behind a raw.githubusercontent.com URL, fetched through
+  /// api.github.com when the raw host and its jsDelivr mirror both refused.
+  /// Null when that refuses too, or the body is not a registry.
+  Future<ExtensionRegistry?> _registryViaGithubApi(String rawUrl) async {
+    final bytes = await _bytesViaGithubApi(rawUrl);
+    if (bytes == null) return null;
+    try {
+      return parseRegistry(utf8.decode(bytes));
+    } on Object {
+      return null;
+    }
+  }
+
+  /// A file's bytes through api.github.com's contents endpoint — the third
+  /// host of the chain, for networks where neither raw.githubusercontent.com
+  /// nor jsDelivr resolve. Null when the endpoint does not serve the file.
+  Future<List<int>?> _bytesViaGithubApi(String rawUrl) async {
+    final api = githubApiTwin(rawUrl);
+    if (api == null) return null;
+    try {
+      final body = await _get(api);
+      final decoded = jsonDecode(body!);
+      if (decoded is! Map<Object?, Object?>) return null;
+      if (decoded['encoding'] != 'base64') return null;
+      final content = decoded['content'];
+      if (content is! String || content.isEmpty) return null;
+      // GitHub folds its base64 over lines; the decoder takes it without
+      // them.
+      return base64Decode(content.replaceAll(RegExp(r'\s'), ''));
+    } on Object {
+      return null;
     }
   }
 
@@ -242,17 +295,7 @@ class ExtensionsController extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
-      List<int> bytes;
-      try {
-        bytes =
-            await ExtensionRegistryClient(client: _http).downloadPackage(entry);
-      } on Object {
-        // raw.githubusercontent.com refused; try the mirror of the same file.
-        final mirror = jsdelivrMirror(entry.downloadUrl);
-        if (mirror == null) rethrow;
-        bytes = await ExtensionRegistryClient(client: _http)
-            .download(mirror);
-      }
+      final bytes = await _downloadPackage(entry);
       final pair = _unpack(bytes);
       final slug = _slug(entry.label);
       if (_items.any((e) => e.slug == slug)) {
@@ -269,6 +312,29 @@ class ExtensionsController extends ChangeNotifier {
       _busy = false;
       notifyListeners();
     }
+  }
+
+  /// An entry's package bytes, down the three-host chain: the URL the
+  /// registry gave (raw.githubusercontent.com), jsDelivr's mirror of it, and
+  /// api.github.com's contents endpoint after those.
+  Future<List<int>> _downloadPackage(RegistryEntry entry) async {
+    final client = ExtensionRegistryClient(client: _http);
+    try {
+      return await client.downloadPackage(entry);
+    } on Object {
+      // The raw host refused; the mirror is next.
+    }
+    final mirror = jsdelivrMirror(entry.downloadUrl);
+    if (mirror != null) {
+      try {
+        return await client.download(mirror);
+      } on Object {
+        // The mirror refused too; api.github.com is next.
+      }
+    }
+    final viaApi = await _bytesViaGithubApi(entry.downloadUrl);
+    if (viaApi != null) return viaApi;
+    throw HttpException('could not download "${entry.label}" from any host');
   }
 
   /// Installs from a package file the user already downloaded
