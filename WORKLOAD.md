@@ -334,3 +334,32 @@ Fixed three ways, so it cannot come back by any one path:
 `test/launch_path_test.dart` pins the contracts, including a core that
 throws on every restore call and a launch that still completes. CI run #83
 (641e854) is green end to end.
+
+## Round seven, A-D: the FEATURES.md inventory emptied
+
+The four rows that still said Planned or Partial after round six, each one
+implemented rather than re-labelled:
+
+| # | Feature | Status | Where |
+|---|---|---|---|
+| A | The four token-less lyric sources: BetterLyrics, YouLyPlus, SimpMusic, Paxsenix — plus the player wiring round six never made | **Done** | `rust/src/lyrics_sources.rs` (request builders, parsers, a clock-and-offset TTML→LRC, inline word-stamp stripping), the fallback twins in `lib/net/fallback_sources.dart`, the bridge through `api.rs`/`ffi.rs`/`native_core.dart`, the priority sheet's new rows — and the player now fetches through the settings' order (`lib/net/lyrics_multi.dart` wired in `lib/state/player_state.dart`), which the round-six sheet never did. DirectLyrics is not portable: directlyrics.com serves a parked redirect, there is no page left to read |
+| B | Artist songs / albums / similar subpages | **Done** | An unfiltered InnerTube search resolves the artist's channel (the song filter strips the artist row out), then the browse: top songs playable, album and single carousels into the releases shelf where a tap browses the album's own tracks into the detail sheet, similar-artist tiles that open the next page by channel id — `lib/net/innertube.dart`, `lib/screens/artist_screen.dart` |
+| C | TuneMyMusic's export format — and imports that actually play | **Done** | `parseExportCsv` in `lib/net/integrations.dart`: a header row maps its columns wherever they sit, or the plain four-column order; quoted fields, embedded commas, doubled quotes, CRLF; rows without a title and artist skip. The Import screen picks the file (`file_picker`) into a local playlist. And the round-six gap behind it: imported entries (Spotify's too) now resolve to a playable source through search when played — `provider_client._importedStream` — instead of returning null because 'spotify' was no stream provider |
+| D | Canvas / artist video | **Done** | The second, video-only stream the note asked for: the player response's smallest video format (`pickVideoUrl`), resolved per track behind Settings > Playback's Video background switch, rendered through the `video_player` plugin (`lib/ui/video_background.dart`) in the art's place — muted and looped, canvas-style; off or unresolvable, the drawn key art stays |
+
+A saved lyric order older than a source gets the new ids appended at restore,
+so an old settings file cannot hide the new sources; unknown ids are dropped
+on read and on write.
+
+## Round seven, verification
+
+- Rust: `cargo test --all-features` and clippy `-D warnings` in CI; the new
+  lyrics_sources tests cover the four clients end to end (request shapes,
+  TTML clock and offset forms, entity decoding, the elrc word-stamp strip,
+  the mirror list, the SimpMusic two-step, the Paxsenix lrc/content/plain
+  order).
+- Flutter: the backlog tests cover the fallback twins of all four sources and
+  the source-id→enum mapping; the innertube tests cover the artist page
+  (channel-id resolution, songs/albums/singles/similar parsing, the videos
+  shelf staying out), the TuneMyMusic CSV shapes and the smallest-video pick.
+  New dep: `video_player ^2.9.0` (the canvas).
