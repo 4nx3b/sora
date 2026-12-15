@@ -24,7 +24,7 @@ class SettingsController extends ChangeNotifier {
   final SettingsStore _store;
 
   /// True once [restore] has run; until then the screen shows the defaults.
-  bool _restored;
+  bool _restored = false;
 
   ThemeMode _style = ThemeMode.paper;
   ThemeMode get style => _style;

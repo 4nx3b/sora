@@ -241,9 +241,7 @@ class SegmentedChoice<T extends Object> extends StatelessWidget {
           for (final (option, label) in options) option: Text(label),
         },
         groupValue: value,
-        onValueChanged: (v) {
-          if (v != null) onChanged(v);
-        },
+        onValueChanged: onChanged,
         tint: theme.colors.accent,
       );
     }
@@ -355,7 +353,7 @@ class SettingGroup extends StatelessWidget {
     final c = theme.colors;
 
     // In the iOS style the group is one panel of Liquid Glass.
-    Widget frame(Widget body) => DecoratedBox(
+    Widget Function(Widget) frame = (Widget body) => DecoratedBox(
           decoration: BoxDecoration(
             color: c.surfaceRaised,
             borderRadius: Radii.lgAll,

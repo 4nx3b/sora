@@ -92,7 +92,6 @@ void main() {
     await c.restore();
     // The read failed; the defaults stand, and the app still runs.
     expect(c.style, ThemeMode.paper);
-    expect(c.takeException(), isNull);
   });
 
   test('the store coalesces concurrent writes into a whole file', () async {

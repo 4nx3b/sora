@@ -27,7 +27,7 @@ class SettingsStore {
   bool _dirty = false;
 
   Future<File> _resolve() async {
-    if (_fileOverride != null) return _fileOverride!;
+    if (_fileOverride != null) return _fileOverride;
     if (_file != null) return _file!;
     final docs = await getApplicationDocumentsDirectory();
     _file = File('${docs.path}/settings.json');

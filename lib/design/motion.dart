@@ -765,10 +765,11 @@ class SpringSpec {
   final int millis;
   final double bounce;
 
-  SpringDescription get description => SpringDescription.withDampingRatio(
+  SpringDescription get description => SpringDescription(
         mass: 1,
         stiffness: stiffness,
-        dampingRatio: dampingRatio,
+        // From the definition the ratio names: damping = ratio * 2*sqrt(k*m).
+        damping: dampingRatio * 2 * math.sqrt(stiffness),
       );
 
   /// From material_3_expressive's `withDurationAndBounce`, inverted: a spring

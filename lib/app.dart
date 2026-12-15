@@ -319,7 +319,6 @@ class _ScreensState extends State<_Screens>
 
   @override
   Widget build(BuildContext context) {
-    final theme = SoraTheme.of(context);
     return AnimatedBuilder(
       animation: _fade,
       builder: (context, _) {

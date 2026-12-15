@@ -121,9 +121,9 @@ class _YtmAccountScreenState extends State<YtmAccountScreen> {
                 padding: EdgeInsets.fromLTRB(gutter, 0, gutter, kBottomInset),
                 children: [
                   Text(
-                    'Signing in opens Google's own page; Sora keeps only the '
-                    'session cookies, never the password. With them the '
-                    'account's streams play and its library loads.',
+                    'Signing in opens the Google page itself; Sora keeps only '
+                    'the session cookies, never the password. With them the '
+                    'streams of the account play and its library loads.',
                     style: theme.type.md.copyWith(color: theme.colors.text2),
                   ),
                   const SizedBox(height: Space.x6),

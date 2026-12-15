@@ -91,8 +91,8 @@ class SoraNavBar extends StatelessWidget {
   Widget _cupertinoIcon(BuildContext context, SoraIconData icon) {
     // The bar tints a plain `Icon` (as UIKit tints a template image), so the
     // Cupertino glyph is asked for directly rather than drawn by SoraIcon.
-    final glyph = iosGlyphFor(icon) ?? SoraIconsExtra.more;
-    return Icon(glyph, size: 24);
+    final glyph = iosGlyphFor(icon);
+    return glyph != null ? Icon(glyph, size: 24) : SoraIcon(icon, size: 24);
   }
 }
 

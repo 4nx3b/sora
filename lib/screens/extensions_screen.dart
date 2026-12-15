@@ -62,12 +62,12 @@ class _ExtensionsScreenState extends State<ExtensionsScreen> {
   }
 
   Future<void> _installFile() async {
-    final result = await FilePicker.platform.pickFiles(
+    final files = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['mornye-ext', 'sflx', 'zip', 'json'],
-      withData: false,
     );
-    final path = result?.files.single.path;
+    if (files.isEmpty) return;
+    final path = files.single.path;
     if (path == null) return;
     await _ext.installFromFile(path);
     if (mounted) setState(() {});

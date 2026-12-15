@@ -10,7 +10,7 @@
 /// (FrostPane defers to lib/design/ios_glass.dart when that style is up).
 library;
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/widgets.dart' hide RepeatMode;
 
 import '../bridge/models.dart';
 import '../data/sample_catalogue.dart';

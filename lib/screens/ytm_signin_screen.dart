@@ -12,8 +12,6 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../design/theme.dart';
 import '../design/tokens.dart';
-import '../net/ytm_auth.dart';
-import '../ui/controls.dart';
 
 Future<Map<String, String>?> showYtmSignIn(BuildContext context) {
   return Navigator.of(context).push<Map<String, String>>(
