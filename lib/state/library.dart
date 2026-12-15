@@ -9,6 +9,8 @@ library;
 
 import 'dart:io' as io;
 
+import 'package:flutter/foundation.dart';
+
 import '../bridge/models.dart';
 import 'stores.dart';
 
@@ -51,23 +53,16 @@ Track _trackFromJson(Map<String, Object?> m) => Track(
     );
 
 /// The local playlists, persisted and restored.
-class PlaylistStore {
-  PlaylistStore._();
+class PlaylistStore extends ChangeNotifier {
+  PlaylistStore._() : super();
   static final PlaylistStore instance = PlaylistStore._();
 
-  final _controllers = <void Function()>[];
   List<Playlist> _playlists = const [];
 
   List<Playlist> get playlists => _playlists;
   bool get isLoaded => _loaded;
   bool _loaded = false;
 
-  void addListener(void Function() l) => _controllers.add(l);
-  void _notify() {
-    for (final l in _controllers) {
-      l();
-    }
-  }
 
   Future<void> restore() async {
     if (_loaded) return;
@@ -87,7 +82,7 @@ class PlaylistStore {
             ),
       ];
     }
-    _notify();
+    notifyListeners();
   }
 
   Future<void> _save() async => AppStores.playlists.writeList([
@@ -102,7 +97,7 @@ class PlaylistStore {
     );
     _playlists = [..._playlists, playlist];
     await _save();
-    _notify();
+    notifyListeners();
     return playlist;
   }
 
@@ -112,13 +107,13 @@ class PlaylistStore {
         p.id == playlist.id ? Playlist(id: p.id, name: name.trim(), tracks: p.tracks) : p,
     ];
     await _save();
-    _notify();
+    notifyListeners();
   }
 
   Future<void> remove(Playlist playlist) async {
     _playlists = _playlists.where((p) => p.id != playlist.id).toList();
     await _save();
-    _notify();
+    notifyListeners();
   }
 
   Future<void> addTrack(Playlist playlist, Track track) async {
@@ -130,7 +125,7 @@ class PlaylistStore {
             : p,
     ];
     await _save();
-    _notify();
+    notifyListeners();
   }
 
   Future<void> removeTrack(Playlist playlist, int index) async {
@@ -148,7 +143,7 @@ class PlaylistStore {
             : p,
     ];
     await _save();
-    _notify();
+    notifyListeners();
   }
 
   Future<void> reorder(Playlist playlist, int from, int to) async {
@@ -161,30 +156,23 @@ class PlaylistStore {
         p.id == playlist.id ? Playlist(id: p.id, name: p.name, tracks: tracks) : p,
     ];
     await _save();
-    _notify();
+    notifyListeners();
   }
 }
 
 /// Imported local files: picked with the file picker (Android's SAF has no
 /// directory enumeration) or scanned from a real directory on desktop
 /// (dart:io). Persisted as the same track JSON.
-class LocalLibrary {
-  LocalLibrary._();
+class LocalLibrary extends ChangeNotifier {
+  LocalLibrary._() : super();
   static final LocalLibrary instance = LocalLibrary._();
 
-  final _controllers = <void Function()>[];
   List<Track> _tracks = const [];
   bool _loaded = false;
 
   List<Track> get tracks => _tracks;
   bool get isLoaded => _loaded;
 
-  void addListener(void Function() l) => _controllers.add(l);
-  void _notify() {
-    for (final l in _controllers) {
-      l();
-    }
-  }
 
   Future<void> restore() async {
     if (_loaded) return;
@@ -196,7 +184,7 @@ class LocalLibrary {
           if (t is Map<String, Object?>) _trackFromJson(t),
       ];
     }
-    _notify();
+    notifyListeners();
   }
 
   static const _audioExtensions = {
@@ -215,7 +203,7 @@ class LocalLibrary {
     if (added.isNotEmpty) {
       _tracks = [..._tracks, ...added];
       await _save();
-      _notify();
+      notifyListeners();
     }
     return added;
   }
@@ -251,7 +239,7 @@ class LocalLibrary {
     if (added.isNotEmpty) {
       _tracks = [..._tracks, ...added];
       await _save();
-      _notify();
+      notifyListeners();
     }
     return added.length;
   }
@@ -259,7 +247,7 @@ class LocalLibrary {
   Future<void> remove(Track track) async {
     _tracks = _tracks.where((t) => t.localPath != track.localPath).toList();
     await _save();
-    _notify();
+    notifyListeners();
   }
 
   Future<void> _save() async => AppStores.library.writeList([

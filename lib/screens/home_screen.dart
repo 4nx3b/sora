@@ -11,7 +11,7 @@ import '../data/sample_catalogue.dart' as catalogue;
 import '../design/motion.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
-import '../net/innertube.dart' show FeedSection;
+import '../net/innertube.dart' show ExploreChip, FeedSection;
 import '../net/provider_client.dart';
 import '../state/player_state.dart';
 import '../state/settings_state.dart';
@@ -48,6 +48,13 @@ class _HomeScreenState extends State<HomeScreen> {
   final ProviderClient _feedClient = ProviderClient();
   List<FeedSection> _feed = const [];
 
+  /// The Explore chips (FEATURES.md, "Explore / Browse / genre pages"),
+  /// fetched beside the feed; the row under the header.
+  List<ExploreChip> _chips = const [];
+
+  /// The edit-layout sheet's open state (FEATURES.md, "Edit home layout").
+  bool _editing = false;
+
   @override
   void initState() {
     super.initState();
@@ -58,10 +65,24 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _load() async {
     final sections = await _feedClient.homeFeed();
+    final chips = await _feedClient.exploreChips();
     if (!mounted) return;
-    if (sections != null && sections.isNotEmpty) {
-      setState(() => _feed = sections);
-    }
+    setState(() {
+      if (sections != null && sections.isNotEmpty) {
+        _feed = sections;
+      }
+      if (chips.isNotEmpty) {
+        _chips = chips.take(10).toList(growable: false);
+      }
+    });
+  }
+
+  /// One Explore chip tapped: its shelf loads into the queue
+  /// (FEATURES.md, "Explore / Browse / genre pages").
+  Future<void> _openChip(ExploreChip chip) async {
+    final tracks = await _feedClient.exploreShelf(chip);
+    if (!mounted || tracks == null || tracks.isEmpty) return;
+    await widget.player.load(tracks, startIndex: 0);
   }
 
   @override
@@ -99,80 +120,127 @@ class _HomeScreenState extends State<HomeScreen> {
                         : 'Switch to the dark theme',
                     onPressed: widget.settings.toggleTheme,
                   ),
+                  const SizedBox(width: Space.x2),
+                  _IconControl(
+                    icon: SoraIcons.queue,
+                    label: _editing
+                        ? 'Done editing the home layout'
+                        : 'Edit the home layout',
+                    onPressed: () => setState(() => _editing = !_editing),
+                  ),
                 ],
               ),
             ),
           ),
         ),
+        // The Explore row: moods and genres as chips, each loading its own
+        // shelf (FEATURES.md, "Explore / Browse / genre pages").
+        if (_chips.isNotEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(gutter, Space.x5, gutter, 0),
+              child: SizedBox(
+                height: 36,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _chips.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: Space.x2),
+                  itemBuilder: (context, i) => _Chip(
+                    chip: _chips[i],
+                    onTap: () => _openChip(_chips[i]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        // The edit-layout row: which shelves stay on the home screen
+        // (FEATURES.md, "Edit home layout").
+        if (_editing)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(gutter, Space.x4, gutter, 0),
+              child: _LayoutEditor(
+                settings: widget.settings,
+                feed: _feed,
+              ),
+            ),
+          ),
         SliverToBoxAdapter(
           child: Padding(
             padding: EdgeInsets.fromLTRB(gutter, Space.x7, gutter, 0),
             child: _Featured(player: widget.player),
           ),
         ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.only(top: Space.x10),
-            child: Shelf(
-              kicker: 'Lately',
-              title: 'Back in rotation',
-              children: [
-                for (final track in catalogue.recentlyPlayed)
-                  PosterCard.track(
-                    track,
-                    onTap: () => showTrackDetail(context, track, widget.player),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.only(top: Space.x10),
-            child: Shelf(
-              kicker: 'Releases',
-              title: 'Albums in full',
-              children: [
-                for (final album in catalogue.albums)
-                  PosterCard.album(
-                    album,
-                    onTap: () => showAlbumDetail(context, album, widget.player),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        const SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.only(top: Space.x10),
-            child: StoryStrip(),
-          ),
-        ),
-        // YouTube Music's own shelves, after the local ones: the same card
-        // language, the same detail sheet, playable exactly the same way.
-        for (final section in _feed)
+        if (!_hidden('Back in rotation'))
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.only(top: Space.x10),
               child: Shelf(
-                kicker: 'YouTube Music',
-                title: section.title,
+                kicker: 'Lately',
+                title: 'Back in rotation',
                 children: [
-                  for (final track in section.tracks)
+                  for (final track in catalogue.recentlyPlayed)
                     PosterCard.track(
                       track,
-                      onTap: () =>
-                          showTrackDetail(context, track, widget.player),
+                      onTap: () => showTrackDetail(context, track, widget.player),
                     ),
                 ],
               ),
             ),
           ),
+        if (!_hidden('Albums in full'))
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: Space.x10),
+              child: Shelf(
+                kicker: 'Releases',
+                title: 'Albums in full',
+                children: [
+                  for (final album in catalogue.albums)
+                    PosterCard.album(
+                      album,
+                      onTap: () => showAlbumDetail(context, album, widget.player),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        if (!_hidden('Stories'))
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.only(top: Space.x10),
+              child: StoryStrip(),
+            ),
+          ),
+        // YouTube Music's own shelves, after the local ones: the same card
+        // language, the same detail sheet, playable exactly the same way.
+        for (final section in _feed)
+          if (!_hidden(section.title))
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: Space.x10),
+                child: Shelf(
+                  kicker: 'YouTube Music',
+                  title: section.title,
+                  children: [
+                    for (final track in section.tracks)
+                      PosterCard.track(
+                        track,
+                        onTap: () =>
+                            showTrackDetail(context, track, widget.player),
+                      ),
+                  ],
+                ),
+              ),
+            ),
         // Room for the pill, the nav bar and the home indicator.
         const SliverToBoxAdapter(child: SizedBox(height: kBottomInset)),
       ],
     );
   }
+
+  /// Whether the layout editor has hidden a shelf.
+  bool _hidden(String title) => widget.settings.hiddenShelves.contains(title);
 }
 
 class _Featured extends StatelessWidget {
@@ -332,6 +400,125 @@ class _IconControl extends StatelessWidget {
               ),
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+/// One Explore chip, as a pill.
+class _Chip extends StatelessWidget {
+  const _Chip({required this.chip, required this.onTap});
+
+  final ExploreChip chip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = SoraTheme.of(context);
+    final c = theme.colors;
+    return Semantics(
+      label: 'Browse ${chip.title}',
+      button: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: Space.x3),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: c.surfaceRaised,
+            borderRadius: Radii.smAll,
+            border: Border.all(color: c.border),
+          ),
+          child: Text(chip.title, style: theme.type.sm),
+        ),
+      ),
+    );
+  }
+}
+
+/// The edit-layout row: every shelf on the home screen, each with its own
+/// show/hide switch, written to the hidden-shelves setting.
+class _LayoutEditor extends StatelessWidget {
+  const _LayoutEditor({required this.settings, required this.feed});
+
+  final SettingsController settings;
+  final List<FeedSection> feed;
+
+  static const _localShelves = ['Back in rotation', 'Albums in full', 'Stories'];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = SoraTheme.of(context);
+    final titles = [..._localShelves, for (final section in feed) section.title];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'HOME LAYOUT',
+          style: theme.type.kicker.copyWith(color: theme.colors.text3),
+        ),
+        const SizedBox(height: Space.x3),
+        for (final title in titles)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.x1),
+            child: Row(
+              children: [
+                Expanded(child: Text(title, style: theme.type.md)),
+                _HideSwitch(
+                  value: !settings.hiddenShelves.contains(title),
+                  onChanged: (shown) {
+                    final hidden = {...settings.hiddenShelves};
+                    shown ? hidden.remove(title) : hidden.add(title);
+                    settings.setHiddenShelves(hidden.toList(growable: false));
+                  },
+                  label: 'Show $title',
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// A small switch with its own look (the settings screen's is heavier than
+/// this row needs).
+class _HideSwitch extends StatelessWidget {
+  const _HideSwitch({required this.value, required this.onChanged, required this.label});
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = SoraTheme.of(context);
+    final c = theme.colors;
+    return Semantics(
+      label: label,
+      toggled: value,
+      child: GestureDetector(
+        onTap: () => onChanged(!value),
+        child: Container(
+          width: 40,
+          height: 22,
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            color: value ? c.accent : c.surfaceSunk,
+            borderRadius: Radii.smAll,
+          ),
+          child: Align(
+            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+            child: Container(
+              width: 18,
+              height: 18,
+              decoration: BoxDecoration(
+                color: value ? c.surface : c.text3,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
         ),
       ),
     );

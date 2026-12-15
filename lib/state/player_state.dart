@@ -61,6 +61,11 @@ class PlayerController extends ChangeNotifier {
   /// history threshold matches sora-private's listen rule.
   int _listenedMs = 0;
 
+  /// Whether listens are recorded into history at all — the incognito
+  /// switch (FEATURES.md, "Security / privacy"); the shell keeps it in sync
+  /// with the setting.
+  bool recordListens = true;
+
   SleepTimerState _sleep = SleepTimerState.none;
   SleepTimerState get sleep => _sleep;
 
@@ -97,6 +102,19 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<List<HistoryEntry>> history([int max = 200]) => _core.history(max);
+
+  // ── the equalizer (FEATURES.md, "Equalizer bands") ──
+
+  /// The platform equalizer's bands, or empty where there is none.
+  Future<List<EqBandInfo>> equalizerBands() async =>
+      _sink?.equalizerBands() ?? const [];
+
+  Future<void> setBandGain(int index, double gainDb) async =>
+      _sink?.setBandGain(index, gainDb);
+
+  /// A saved set of gains, applied on start and on change.
+  Future<void> applyEqualizer(List<double> gains) async =>
+      _sink?.setEqualizer(gains);
   Future<void> clearHistory() async {
     await _core.clearHistory();
     notifyListeners();
@@ -112,7 +130,7 @@ class PlayerController extends ChangeNotifier {
       if (s.playing && d > 0 && d < 2000) _listenedMs += d;
       return;
     }
-    if (prev != null && _listenedMs > 0) {
+    if (prev != null && _listenedMs > 0 && recordListens) {
       unawaited(
         _core.recordListen(prev, _listenedMs, _now()).then((recorded) {
           if (recorded) {

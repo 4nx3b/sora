@@ -791,3 +791,45 @@ pub fn flac_from_mp4(mp4: Vec<u8>) -> Result<Vec<u8>, String> {
 pub fn tag_mp4_file(bytes: Vec<u8>, tags: VorbisComment) -> Result<Vec<u8>, String> {
     tag_mp4(&bytes, &tags)
 }
+
+// ── the same features, path- and base64-shaped for the bridge ──
+//
+// Files cross as paths (the app's documents and cache dirs are Dart's to
+// know) and short binary payloads as base64, so megabyte audio never rides
+// the JSON bridge as an array of numbers.
+
+/// A downloaded .krc payload (base64) to LRC text.
+pub fn kugou_to_lrc_base64(krc_base64: String) -> Option<String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(krc_base64.trim())
+        .ok()?;
+    kugou_to_lrc(bytes)
+}
+
+/// A file on disk (a cached or downloaded track) through the full analysis.
+pub fn analyze_file_at(path: String) -> Result<AnalysisReport, String> {
+    let bytes = std::fs::read(&path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    crate::analysis::analyze_file(bytes)
+}
+
+/// WebM/Opus on disk to an Ogg/Opus file with the tags written into it.
+pub fn remux_webm_at(path: String, out_path: String, tags: VorbisComment) -> Result<(), String> {
+    let bytes = std::fs::read(&path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    let ogg = remux_webm_to_ogg(&bytes, &tags)?;
+    std::fs::write(&out_path, ogg).map_err(|e| format!("cannot write {out_path}: {e}"))
+}
+
+/// FLAC-in-MP4 on disk to a bare FLAC file.
+pub fn flac_from_mp4_at(path: String, out_path: String) -> Result<(), String> {
+    let bytes = std::fs::read(&path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    let flac = extract_flac_from_mp4(&bytes)?;
+    std::fs::write(&out_path, flac).map_err(|e| format!("cannot write {out_path}: {e}"))
+}
+
+/// An MP4 on disk with its tags rewritten into the copy at [out_path].
+pub fn tag_mp4_at(path: String, out_path: String, tags: VorbisComment) -> Result<(), String> {
+    let bytes = std::fs::read(&path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    let tagged = tag_mp4(&bytes, &tags)?;
+    std::fs::write(&out_path, tagged).map_err(|e| format!("cannot write {out_path}: {e}"))
+}

@@ -28,8 +28,10 @@ import 'net/lyrics_client.dart';
 import 'net/provider_client.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
+import 'screens/onboarding_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/settings_screen.dart';
+import 'state/profiles.dart' show Profile, ProfileStore;
 import 'state/extensions_state.dart';
 import 'state/player_state.dart';
 import 'state/settings_state.dart';
@@ -46,6 +48,7 @@ class SoraApp extends StatefulWidget {
     this.player,
     this.settings,
     this.homeFeed = true,
+    this.onboarding = false,
   });
 
   /// Injected by tests; the app builds its own with a real sink and client.
@@ -56,6 +59,11 @@ class SoraApp extends StatefulWidget {
   /// tests: a network fetch in a widget test leaves a pending timer behind,
   /// which the tester treats as a failure. The app itself keeps it on.
   final bool homeFeed;
+
+  /// Whether the first-launch wizard may show: the app passes true when the
+  /// settings say it never ran; tests leave it off so the shell is what
+  /// they see.
+  final bool onboarding;
 
   @override
   State<SoraApp> createState() => _SoraAppState();
@@ -77,12 +85,23 @@ class _SoraAppState extends State<SoraApp> {
   final GlobalKey<NavigatorState> _navigator = GlobalKey<NavigatorState>();
   int _tab = 0;
 
+  /// The launch gates (FEATURES.md, "Setup / onboarding wizard" and
+  /// "Profiles + passcode"): the wizard once, the lock whenever armed.
+  bool _locked = false;
+  bool _onboarding = false;
+
   @override
   void initState() {
     super.initState();
     // The saved settings come back before the first frame where possible;
     // whatever arrives late lands through notifyListeners anyway.
     _settings.restore();
+    _settings.addListener(_followSettings);
+    _followSettings();
+    // The saved equalizer gains (FEATURES.md, "Equalizer bands") apply as
+    // soon as the settings are back, and on every change after that.
+    _settings.addListener(_applyEqualizer);
+    _applyEqualizer();
     // Installed extensions load with the app, so their search answers from
     // the first query on — not only after the extensions page was opened.
     ExtensionsController.instance.restore();
@@ -101,9 +120,30 @@ class _SoraAppState extends State<SoraApp> {
   void dispose() {
     // Only dispose what this widget created; injected controllers belong to
     // their caller.
+    _settings.removeListener(_followSettings);
     if (_ownsPlayer) _player.dispose();
     if (_ownsSettings) _settings.dispose();
     super.dispose();
+  }
+
+  /// Settings the whole shell follows: the lock, the wizard, incognito
+  /// history (FEATURES.md, "Security / privacy") and the bar's layout.
+  void _followSettings() {
+    final profile = ProfileStore.instance.current;
+    setState(() {
+      _locked =
+          _settings.lockOnLaunch && profile.passcode != null && !_unlocked;
+      _onboarding = widget.onboarding && !_settings.onboarded;
+      _player.recordListens = !_settings.incognito;
+    });
+  }
+
+  /// Set once the lock is answered.
+  bool _unlocked = false;
+
+  Future<void> _applyEqualizer() async {
+    final gains = _settings.equalizerGains;
+    if (gains.isNotEmpty) await _player.applyEqualizer(gains);
   }
 
   void _selectTab(int i) {
@@ -137,6 +177,10 @@ class _SoraAppState extends State<SoraApp> {
           tintStrength: _settings.glassTintStrength,
           radiusScale: _settings.glassRadiusScale,
           glow: _settings.glassGlow,
+          // The bundled faces, now that they are committed (FEATURES.md,
+          // "Fonts"): the choice overrides both the serif and the sans half
+          // of the pairing; the iOS style stays on the system face.
+          font: _settings.font,
           // Honours the OS setting, as `prefers-reduced-motion` does on the site.
           reducedMotion: media.disableAnimations || _settings.reduceMotion,
           child: FrostQuality(
@@ -197,12 +241,22 @@ class _SoraAppState extends State<SoraApp> {
                       transitionDuration: theme.motion(Motion.swap),
                       reverseTransitionDuration: theme.motion(Motion.d3),
                     ),
-                    home: _Shell(
-                      tab: _tab,
-                      player: _player,
-                      settings: _settings,
-                      homeFeed: widget.homeFeed,
-                      onSelectTab: _selectTab,
+                    home: _LockGate(
+                      locked: _locked,
+                      profile: ProfileStore.instance.current,
+                      onUnlocked: () => setState(() => _unlocked = true),
+                      child: _WizardGate(
+                        onboarding: _onboarding,
+                        settings: _settings,
+                        child: _Shell(
+                          tab: _tab,
+                          player: _player,
+                          settings: _settings,
+                          homeFeed: widget.homeFeed,
+                          navTabs: _settings.navTabs,
+                          onSelectTab: _selectTab,
+                        ),
+                      ),
                     ),
                   ),
                 );
@@ -225,6 +279,7 @@ class _Shell extends StatelessWidget {
     required this.player,
     required this.settings,
     required this.homeFeed,
+    required this.navTabs,
     required this.onSelectTab,
   });
 
@@ -232,6 +287,9 @@ class _Shell extends StatelessWidget {
   final PlayerController player;
   final SettingsController settings;
   final bool homeFeed;
+
+  /// The bar's layout, as ids (FEATURES.md, "Nav bar layout editor").
+  final List<String> navTabs;
   final ValueChanged<int> onSelectTab;
 
   @override
@@ -253,15 +311,21 @@ class _Shell extends StatelessWidget {
               player: player,
               settings: settings,
               homeFeed: homeFeed,
+              navTabs: navTabs,
             ),
           ),
           // Nav bar below the player in paint order, so the expanded sheet
-          // covers it rather than the tab bar punching through it.
+          // covers it rather than the tab bar punching through it. Its
+          // layout is the user's (FEATURES.md, "Nav bar layout editor").
           Positioned(
             left: 0,
             right: 0,
             bottom: 0,
-            child: SoraNavBar(index: tab, onChanged: onSelectTab),
+            child: SoraNavBar(
+              index: tab,
+              tabs: navTabs,
+              onChanged: onSelectTab,
+            ),
           ),
           // The player owns the full screen: with an empty queue it paints
           // nothing, collapsed only the pill at the bottom, expanded it covers
@@ -293,12 +357,16 @@ class _Screens extends StatefulWidget {
     required this.player,
     required this.settings,
     required this.homeFeed,
+    required this.navTabs,
   });
 
   final int tab;
   final PlayerController player;
   final SettingsController settings;
   final bool homeFeed;
+
+  /// The screens, in the bar's own order.
+  final List<String> navTabs;
 
   @override
   State<_Screens> createState() => _ScreensState();
@@ -383,31 +451,71 @@ class _ScreensState extends State<_Screens>
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Offstage(
-                  offstage: _shown != 0,
-                  child: HomeScreen(
-                      player: widget.player,
-                      settings: widget.settings,
-                      autoFeed: widget.homeFeed),
-                ),
-                Offstage(
-                  offstage: _shown != 1,
-                  child: SearchScreen(player: widget.player),
-                ),
-                Offstage(
-                  offstage: _shown != 2,
-                  child: LibraryScreen(player: widget.player),
-                ),
-                Offstage(
-                  offstage: _shown != 3,
-                  child: SettingsScreen(
-                      settings: widget.settings, player: widget.player),
-                ),
+                for (var i = 0; i < widget.navTabs.length; i++)
+                  Offstage(
+                    offstage: _shown != i,
+                    child: switch (widget.navTabs[i]) {
+                      'home' => HomeScreen(
+                          player: widget.player,
+                          settings: widget.settings,
+                          autoFeed: widget.homeFeed,
+                        ),
+                      'search' => SearchScreen(player: widget.player),
+                      'library' => LibraryScreen(player: widget.player),
+                      _ => SettingsScreen(
+                          settings: widget.settings,
+                          player: widget.player,
+                        ),
+                    },
+                  ),
               ],
             ),
           ),
         );
       },
     );
+  }
+}
+
+
+/// The launch lock (FEATURES.md, "Profiles + passcode"): the passcode gate
+/// over the whole shell until it is answered.
+class _LockGate extends StatelessWidget {
+  const _LockGate({
+    required this.locked,
+    required this.profile,
+    required this.onUnlocked,
+    required this.child,
+  });
+
+  final bool locked;
+  final Profile profile;
+  final VoidCallback onUnlocked;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!locked) return child;
+    return LockScreen(profile: profile, onUnlocked: onUnlocked);
+  }
+}
+
+/// The onboarding gate (FEATURES.md, "Setup / onboarding wizard"): the
+/// walkthrough over the shell, once.
+class _WizardGate extends StatelessWidget {
+  const _WizardGate({
+    required this.onboarding,
+    required this.settings,
+    required this.child,
+  });
+
+  final bool onboarding;
+  final SettingsController settings;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!onboarding) return child;
+    return OnboardingScreen(settings: settings);
   }
 }

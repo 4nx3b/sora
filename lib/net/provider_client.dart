@@ -225,6 +225,23 @@ class ProviderClient {
     return sections.isEmpty ? null : sections;
   }
 
+  /// The Explore chips (FEATURES.md, "Explore / Browse / genre pages"), or
+  /// empty when the moods page cannot be fetched.
+  Future<List<innertube.ExploreChip>> exploreChips() async {
+    final body = await _send(innertube.exploreRequest(auth: _auth));
+    if (body == null) return const [];
+    return innertube.parseExploreChips(body);
+  }
+
+  /// One chip's shelf, as playable tracks.
+  Future<List<Track>?> exploreShelf(innertube.ExploreChip chip) async {
+    final body =
+        await _send(innertube.exploreRequest(params: chip.params, auth: _auth));
+    if (body == null) return null;
+    final tracks = innertube.parseTracks(body);
+    return tracks.isEmpty ? null : tracks;
+  }
+
   /// A track's radio queue: the up-next entries for that seed, without the
   /// seed itself. Null when the watch-next panel cannot be fetched.
   Future<List<Track>?> radio(Track track) async {

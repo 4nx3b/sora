@@ -27,6 +27,26 @@ class JsonFileStore {
 
   io.File get _file => io.File('${base.path}/$fileName.json');
 
+  /// The file's raw bytes, for backup and restore.
+  Future<List<int>?> raw() async {
+    try {
+      if (!await _file.exists()) return null;
+      return await _file.readAsBytes();
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<bool> writeRaw(List<int> bytes) async {
+    try {
+      if (!await base.exists()) base.createSync(recursive: true);
+      await _file.writeAsBytes(bytes, flush: true);
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
   /// Read the stored value, or null when there is no file or it is malformed.
   Future<Map<String, Object?>?> read() async {
     try {

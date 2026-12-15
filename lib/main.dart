@@ -70,5 +70,9 @@ Future<void> main() async {
   // (FEATURES.md, "Background playback", "Pause on call").
   await attachMediaServices(player, pauseOnCall: () => settings.pauseOnCall);
 
-  runApp(SoraApp(player: player, settings: settings));
+  runApp(SoraApp(
+    player: player,
+    settings: settings,
+    onboarding: !settings.onboarded,
+  ));
 }

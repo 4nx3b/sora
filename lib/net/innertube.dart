@@ -535,6 +535,61 @@ CoreRequest playlistRequest(String playlistId, InnerTubeAuth auth) =>
       auth: auth,
     );
 
+/// The Explore chips: `browse` with the moods-and-genres browse id
+/// (FEATURES.md, "Explore / Browse / genre pages"), taking the chosen
+/// chip's own params for its shelf.
+CoreRequest exploreRequest({String params = '', InnerTubeAuth? auth}) =>
+    innerTubeRequest(
+      InnerTubeClient.webRemix,
+      'browse',
+      {
+        'browseId': 'FEmusic_moods_and_genres',
+        if (params.isNotEmpty) 'params': params,
+      },
+      auth: auth,
+    );
+
+/// One Explore chip: its title and the params that browse its shelf.
+class ExploreChip {
+  const ExploreChip({required this.title, required this.params});
+
+  final String title;
+  final String params;
+}
+
+/// The chips in a moods-and-genres response: every `chipCloudChipRenderer`
+/// whose browse endpoint carries params.
+List<ExploreChip> parseExploreChips(String body) {
+  final root = _decode(body);
+  final out = <ExploreChip>[];
+  void walk(Object? v) {
+    if (v is Map<String, Object?>) {
+      final chip = v['chipCloudChipRenderer'];
+      if (chip is Map<String, Object?>) {
+        final title = _runsText(chip['title']);
+        final params = _at(chip, [
+          'navigationEndpoint',
+          'browseEndpoint',
+          'params',
+        ]);
+        if (title.trim().isNotEmpty && params is String && params.isNotEmpty) {
+          out.add(ExploreChip(title: title, params: params));
+        }
+      }
+      for (final child in v.values) {
+        walk(child);
+      }
+    } else if (v is List<Object?>) {
+      for (final child in v) {
+        walk(child);
+      }
+    }
+  }
+
+  walk(root);
+  return out;
+}
+
 /// The account's own name, for the signed-in row in settings.
 CoreRequest accountNameRequest(InnerTubeAuth auth) => innerTubeRequest(
       InnerTubeClient.webRemix,

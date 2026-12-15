@@ -12,6 +12,7 @@ import '../data/sample_catalogue.dart' as catalogue;
 import '../design/motion.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
+import '../net/integrations.dart' show WikipediaBio;
 import '../state/player_state.dart';
 import '../ui/controls.dart';
 import '../ui/key_art.dart';
@@ -48,14 +49,39 @@ Future<void> showArtist(
   );
 }
 
-class ArtistScreen extends StatelessWidget {
+class ArtistScreen extends StatefulWidget {
   const ArtistScreen({super.key, required this.name, required this.player});
 
   final String name;
   final PlayerController player;
 
   @override
+  State<ArtistScreen> createState() => _ArtistScreenState();
+}
+
+class _ArtistScreenState extends State<ArtistScreen> {
+  /// The artist's Wikipedia summary (FEATURES.md, "Wikipedia artist bio"),
+  /// fetched once when the page opens; empty until then or when there is
+  /// no page.
+  String? _bio;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBio();
+  }
+
+  Future<void> _loadBio() async {
+    final bio = await const WikipediaBio().artist(widget.name);
+    if (mounted && bio != null) {
+      setState(() => _bio = bio);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final name = widget.name;
+    final player = widget.player;
     final theme = SoraTheme.of(context);
     final c = theme.colors;
     final gutter = Space.gutter(MediaQuery.sizeOf(context).width);
@@ -124,6 +150,17 @@ class ArtistScreen extends StatelessWidget {
                     ),
                   ],
                 ),
+                // The artist's bio, from Wikipedia's REST summary
+                // (FEATURES.md, "Wikipedia artist bio").
+                if (_bio != null) ...[
+                  const SizedBox(height: Space.x7),
+                  Text(
+                    _bio!,
+                    style: theme.type.md.copyWith(color: c.text2),
+                    maxLines: 6,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
                 if (releases.isNotEmpty) ...[
                   const SizedBox(height: Space.x9),
                   Text(

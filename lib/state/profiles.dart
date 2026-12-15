@@ -2,6 +2,8 @@
 /// log (FEATURES.md, "Debug logs / playback diagnostics").
 library;
 
+import 'package:flutter/foundation.dart';
+
 import 'stores.dart';
 
 /// One profile: its own settings (a future separation — today the passcode
@@ -20,11 +22,10 @@ class Profile {
 
 /// The profiles, persisted. The first one is the default; the passcode gate
 /// is the app's lock screen (the settings screen offers the switch).
-class ProfileStore {
-  ProfileStore._();
+class ProfileStore extends ChangeNotifier {
+  ProfileStore._() : super();
   static final ProfileStore instance = ProfileStore._();
 
-  final _listeners = <void Function()>[];
   List<Profile> _profiles = const [
     Profile(id: 'default', name: 'Main'),
   ];
@@ -37,13 +38,6 @@ class ProfileStore {
   Profile get current =>
       _profiles.firstWhere((p) => p.id == _current, orElse: () => _profiles.first);
 
-  void addListener(void Function() l) => _listeners.add(l);
-
-  void _notify() {
-    for (final l in _listeners) {
-      l();
-    }
-  }
 
   Future<void> restore() async {
     if (_loaded) return;
@@ -67,7 +61,7 @@ class ProfileStore {
       }
       _current = stored['current'] as String? ?? _profiles.first.id;
     }
-    _notify();
+    notifyListeners();
   }
 
   Future<void> _save() async => AppStores.profiles.writeMap({
@@ -83,7 +77,7 @@ class ProfileStore {
     );
     _profiles = [..._profiles, profile];
     await _save();
-    _notify();
+    notifyListeners();
   }
 
   Future<void> setPasscode(Profile profile, String? passcode) async {
@@ -92,7 +86,7 @@ class ProfileStore {
         p.id == profile.id ? Profile(id: p.id, name: p.name, passcode: _cleanPasscode(passcode)) : p,
     ];
     await _save();
-    _notify();
+    notifyListeners();
   }
 
   Future<void> remove(Profile profile) async {
@@ -100,14 +94,14 @@ class ProfileStore {
     _profiles = _profiles.where((p) => p.id != profile.id).toList();
     if (_current == profile.id) _current = _profiles.first.id;
     await _save();
-    _notify();
+    notifyListeners();
   }
 
   Future<void> switchTo(Profile profile) async {
     if (!_profiles.any((p) => p.id == profile.id)) return;
     _current = profile.id;
     await _save();
-    _notify();
+    notifyListeners();
   }
 
   String? _cleanPasscode(String? code) {
@@ -119,19 +113,17 @@ class ProfileStore {
 
 /// A bounded ring of log lines, shown on the diagnostics screen and kept
 /// across restarts in the log store's tail.
-class DebugLog {
-  DebugLog._();
+class DebugLog extends ChangeNotifier {
+  DebugLog._() : super();
   static final DebugLog instance = DebugLog._();
 
   static const _capacity = 400;
 
   final List<String> _lines = [];
-  final _listeners = <void Function()>[];
   bool _loaded = false;
 
   List<String> get lines => List.unmodifiable(_lines);
 
-  void addListener(void Function() l) => _listeners.add(l);
 
   void log(String line) {
     final stamped =
@@ -140,7 +132,7 @@ class DebugLog {
     if (_lines.length > _capacity) {
       _lines.removeRange(0, _lines.length - _capacity);
     }
-    _notify();
+    notifyListeners();
     if (_loaded) {
       AppStores.logs.writeList([for (final l in _lines) l]);
     }
@@ -153,18 +145,13 @@ class DebugLog {
     if (stored != null) {
       _lines.addAll(stored.whereType<String>());
     }
-    _notify();
+    notifyListeners();
   }
 
   Future<void> clear() async {
     _lines.clear();
     await AppStores.logs.writeList(const []);
-    _notify();
+    notifyListeners();
   }
 
-  void _notify() {
-    for (final l in _listeners) {
-      l();
-    }
-  }
 }

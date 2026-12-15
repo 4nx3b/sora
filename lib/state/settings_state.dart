@@ -131,6 +131,10 @@ class SettingsController extends ChangeNotifier {
   String _lastfmSessionKey = '';
   String get lastfmSessionKey => _lastfmSessionKey;
 
+  /// The Spotify import's own OAuth token.
+  String _spotifyToken = '';
+  String get spotifyToken => _spotifyToken;
+
   /// The Telegram bot: token and chat id to report to.
   String _telegramToken = '';
   String get telegramToken => _telegramToken;
@@ -188,6 +192,7 @@ class SettingsController extends ChangeNotifier {
     'innertube': true,
     'jiosaavn': false,
     'navidrome': false,
+    'soundcloud': false,
   };
   Map<String, bool> get providers => Map.unmodifiable(_providers);
 
@@ -314,6 +319,7 @@ class SettingsController extends ChangeNotifier {
     _lastfmApiKey = saved['lastfmApiKey'] as String? ?? '';
     _lastfmSecret = saved['lastfmSecret'] as String? ?? '';
     _lastfmSessionKey = saved['lastfmSessionKey'] as String? ?? '';
+    _spotifyToken = saved['spotifyToken'] as String? ?? '';
     _telegramToken = saved['telegramToken'] as String? ?? '';
     _telegramChatId = saved['telegramChatId'] as String? ?? '';
     _webdavUrl = saved['webdavUrl'] as String? ?? '';
@@ -381,6 +387,7 @@ class SettingsController extends ChangeNotifier {
         'lastfmApiKey': _lastfmApiKey,
         'lastfmSecret': _lastfmSecret,
         'lastfmSessionKey': _lastfmSessionKey,
+        'spotifyToken': _spotifyToken,
         'telegramToken': _telegramToken,
         'telegramChatId': _telegramChatId,
         'webdavUrl': _webdavUrl,
@@ -588,6 +595,12 @@ class SettingsController extends ChangeNotifier {
     if (secret != null) _lastfmSecret = secret.trim();
     if (sessionKey != null) _lastfmSessionKey = sessionKey.trim();
     _applyLiveConfig();
+    notifyListeners();
+    _save();
+  }
+
+  void setSpotifyToken(String token) {
+    _spotifyToken = token.trim();
     notifyListeners();
     _save();
   }

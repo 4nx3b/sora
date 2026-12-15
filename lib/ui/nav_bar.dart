@@ -22,17 +22,31 @@ import 'icons.dart';
 import 'icons_extra.dart' show SoraIconsExtra;
 
 class SoraNavBar extends StatelessWidget {
-  const SoraNavBar({super.key, required this.index, required this.onChanged});
+  const SoraNavBar({
+    super.key,
+    required this.index,
+    required this.onChanged,
+    this.tabs = _allTabs,
+  });
 
   final int index;
   final ValueChanged<int> onChanged;
 
-  static final _items = [
-    (SoraIcons.home, 'Home'),
-    (SoraIcons.search, 'Search'),
-    (SoraIcons.library, 'Library'),
-    (SoraIconsExtra.settings, 'Settings'),
-  ];
+  /// Which tabs the bar carries, as ids (FEATURES.md, "Nav bar layout
+  /// editor"): the default four, or whatever the user left in the editor.
+  final List<String> tabs;
+
+  static const _allTabs = ['home', 'search', 'library', 'settings'];
+
+  static final _byId = {
+    'home': (SoraIcons.home, 'Home'),
+    'search': (SoraIcons.search, 'Search'),
+    'library': (SoraIcons.library, 'Library'),
+    'settings': (SoraIconsExtra.settings, 'Settings'),
+  };
+
+  List<(SoraIconData, String)> get _items =>
+      [for (final id in tabs) _byId[id]!].whereType<(SoraIconData, String)>().toList(growable: false);
 
   void _select(int i) {
     // Tapping the current tab re-selects it: the app pops that tab's stack.

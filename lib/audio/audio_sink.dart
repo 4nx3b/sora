@@ -16,6 +16,8 @@ library;
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:just_audio/just_audio.dart';
 
 abstract class AudioSink {
@@ -44,12 +46,66 @@ abstract class AudioSink {
 
   /// The equalizer's band gains in dB, applied where the platform can.
   Future<void> setEqualizer(List<double> gains) async {}
+
+  /// The platform equalizer's own bands (Android), or empty where there is
+  /// none — the Audio Lab draws what is really here.
+  Future<List<EqBandInfo>> equalizerBands() async => const [];
+
+  /// One band's gain in dB, applied live.
+  Future<void> setBandGain(int index, double gainDb) async {}
+}
+
+/// One platform equalizer band, as the Audio Lab needs it.
+class EqBandInfo {
+  const EqBandInfo({
+    required this.index,
+    required this.frequencyHz,
+    required this.minDb,
+    required this.maxDb,
+  });
+
+  final int index;
+  final double frequencyHz;
+  final double minDb;
+  final double maxDb;
+
+  String get label {
+    final hz = frequencyHz.round();
+    if (hz >= 1000) {
+      return '${(hz / 1000).toStringAsFixed(hz >= 10000 ? 0 : 1)} kHz';
+    }
+    return '$hz Hz';
+  }
+}
+
+/// The Android equalizer, or null where there is none (any other platform,
+/// or tests): only Android ships one on the platform's audio session.
+AndroidEqualizer? _maybeEqualizer() {
+  if (defaultTargetPlatform != TargetPlatform.android || kIsWeb) return null;
+  try {
+    return AndroidEqualizer();
+  } on Object {
+    return null;
+  }
 }
 
 class JustAudioSink implements AudioSink {
   // Created on first use, so constructing the app costs no decoder.
   AudioPlayer? _player;
-  AudioPlayer get _p => _player ??= AudioPlayer();
+  AndroidEqualizer? _equalizer;
+
+  AudioPlayer get _p => _player ??= () {
+        // The Android equalizer rides the player's audio session (the one
+        // audio_session configures for the whole app).
+        final equalizer = _maybeEqualizer();
+        _equalizer = equalizer;
+        return equalizer == null
+            ? AudioPlayer()
+            : AudioPlayer(
+                audioPipeline:
+                    AudioPipeline(androidAudioEffects: [equalizer]),
+              );
+      }();
 
   @override
   Future<void> play(Uri uri, {Map<String, String>? headers}) async {
@@ -91,7 +147,37 @@ class JustAudioSink implements AudioSink {
   bool get advancing => false;
 
   @override
-  Future<void> setEqualizer(List<double> gains) async {}
+  Future<void> setEqualizer(List<double> gains) async {
+    final bands = await equalizerBands();
+    for (var i = 0; i < bands.length && i < gains.length; i++) {
+      await setBandGain(i, gains[i]);
+    }
+  }
+
+  @override
+  Future<List<EqBandInfo>> equalizerBands() async {
+    final equalizer = _equalizer;
+    if (equalizer == null) return const [];
+    final params = await equalizer.parameters;
+    return [
+      for (var i = 0; i < params.bands.length; i++)
+        EqBandInfo(
+          index: i,
+          frequencyHz: params.bands[i].centerFrequency,
+          minDb: params.minDecibels,
+          maxDb: params.maxDecibels,
+        ),
+    ];
+  }
+
+  @override
+  Future<void> setBandGain(int index, double gainDb) async {
+    final equalizer = _equalizer;
+    if (equalizer == null) return;
+    final params = await equalizer.parameters;
+    final band = params.bands[index];
+    await band.setGain(gainDb.clamp(params.minDecibels, params.maxDecibels));
+  }
 }
 
 /// The crossfade setting, pushed by the settings controller.
@@ -110,7 +196,15 @@ class CrossfadeSink implements AudioSink {
   /// Set after construction (the controller owns the sink).
   Future<void> Function() onEnded = () async {};
 
-  final AudioPlayer _a = AudioPlayer();
+  final AndroidEqualizer? _equalizer = _maybeEqualizer();
+  late final AudioPlayer _a = () {
+    final equalizer = _equalizer;
+    return equalizer == null
+        ? AudioPlayer()
+        : AudioPlayer(
+            audioPipeline: AudioPipeline(androidAudioEffects: [equalizer]),
+          );
+  }();
   final AudioPlayer _b = AudioPlayer();
   bool _first = true;
   AudioPlayer get _active => _first ? _a : _b;
@@ -270,8 +364,37 @@ class CrossfadeSink implements AudioSink {
 
   @override
   Future<void> setEqualizer(List<double> gains) async {
-    // The platform equalizer (Android) is attached where the players'
-    // pipeline allows; nothing to configure here without one.
+    // The equalizer rides the audio session the app's players share; the
+    // gains apply through the one attached to the first player.
+    final bands = await equalizerBands();
+    for (var i = 0; i < bands.length && i < gains.length; i++) {
+      await setBandGain(i, gains[i]);
+    }
+  }
+
+  @override
+  Future<List<EqBandInfo>> equalizerBands() async {
+    final equalizer = _equalizer;
+    if (equalizer == null) return const [];
+    final params = await equalizer.parameters;
+    return [
+      for (var i = 0; i < params.bands.length; i++)
+        EqBandInfo(
+          index: i,
+          frequencyHz: params.bands[i].centerFrequency,
+          minDb: params.minDecibels,
+          maxDb: params.maxDecibels,
+        ),
+    ];
+  }
+
+  @override
+  Future<void> setBandGain(int index, double gainDb) async {
+    final equalizer = _equalizer;
+    if (equalizer == null) return;
+    final params = await equalizer.parameters;
+    final band = params.bands[index];
+    await band.setGain(gainDb.clamp(params.minDecibels, params.maxDecibels));
   }
 
   @override

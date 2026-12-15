@@ -15,6 +15,9 @@ import 'player_state.dart';
 class LanRemote {
   LanRemote({this.port = 4321});
 
+  /// The one remote the tools screen runs.
+  static final LanRemote instance = LanRemote();
+
   final int port;
   io.ServerSocket? _server;
   PlayerController? _player;
