@@ -7,6 +7,7 @@
 /// it at a temp directory.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
