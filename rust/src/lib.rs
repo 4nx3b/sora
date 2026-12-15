@@ -12,6 +12,8 @@ pub mod api;
 pub mod cache;
 /// Mornye's extension (plugin) system; see NOTICE.
 pub mod extensions;
+/// C ABI used by the Dart app over dart:ffi (lib/bridge/native_core.dart).
+pub mod ffi;
 pub mod lyrics;
 pub mod models;
 pub mod providers;

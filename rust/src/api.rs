@@ -402,14 +402,14 @@ pub fn set_offline(offline: bool) {
 // with the platform client (system proxy, connection pool, certificates).
 
 /// One header, flat so it crosses the bridge without tuple support.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct HttpHeader {
     pub name: String,
     pub value: String,
 }
 
 /// A complete request for the platform HTTP client to send.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct HttpRequest {
     pub method: String,
     pub url: String,

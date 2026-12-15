@@ -24,7 +24,7 @@ use serde_json::{Map, Value as Json};
 use super::manifest::ExtensionManifest;
 
 /// One HTTP call a plugin asked for, for Dart to perform.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct PendingRequest {
     pub url: String,
     pub method: String,
