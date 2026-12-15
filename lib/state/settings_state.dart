@@ -12,9 +12,12 @@ import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
 
+import '../audio/audio_sink.dart' show CrossfadeSettings;
 import '../bridge/models.dart';
 import '../bridge/sora_core.dart';
 import '../design/theme.dart';
+import 'provider_config.dart';
+import 'scrobble_state.dart';
 import 'settings_store.dart';
 
 class SettingsController extends ChangeNotifier {
@@ -83,6 +86,101 @@ class SettingsController extends ChangeNotifier {
   /// default; off is the plain flat card.
   bool _glassGlow = true;
   bool get glassGlow => _glassGlow;
+
+  // ── the FEATURES.md backlog ──
+
+  /// The provider merge order, as ids (FEATURES.md "Provider order").
+  List<String> _providerOrder = ['local', 'innertube', 'jiosaavn', 'navidrome', 'soundcloud'];
+  List<String> get providerOrder => List.unmodifiable(_providerOrder);
+
+  /// The lyric source priority, as ids (Settings > Lyrics).
+  List<String> _lyricsSourceOrder = ['lrclib', 'kugou', 'musixmatch', 'genius'];
+  List<String> get lyricsSourceOrder => List.unmodifiable(_lyricsSourceOrder);
+
+  /// SoundCloud's public client id (its web token), when the user set one.
+  String _soundcloudClientId = '';
+  String get soundcloudClientId => _soundcloudClientId;
+
+  /// The user's own Musixmatch and Genius tokens for lyrics.
+  String _musixmatchToken = '';
+  String get musixmatchToken => _musixmatchToken;
+  String _geniusToken = '';
+  String get geniusToken => _geniusToken;
+
+  /// The Navidrome server's fields.
+  String _navidromeUrl = '';
+  String get navidromeUrl => _navidromeUrl;
+  String _navidromeUser = '';
+  String get navidromeUser => _navidromeUser;
+  String _navidromePassword = '';
+  String get navidromePassword => _navidromePassword;
+
+  /// A proxy every request goes through (host:port).
+  String _proxyUrl = '';
+  String get proxyUrl => _proxyUrl;
+
+  /// Scrobbling: on/off and the two services' own tokens.
+  bool _scrobble = false;
+  bool get scrobble => _scrobble;
+  String _listenbrainzToken = '';
+  String get listenbrainzToken => _listenbrainzToken;
+  String _lastfmApiKey = '';
+  String get lastfmApiKey => _lastfmApiKey;
+  String _lastfmSecret = '';
+  String get lastfmSecret => _lastfmSecret;
+  String _lastfmSessionKey = '';
+  String get lastfmSessionKey => _lastfmSessionKey;
+
+  /// The Telegram bot: token and chat id to report to.
+  String _telegramToken = '';
+  String get telegramToken => _telegramToken;
+  String _telegramChatId = '';
+  String get telegramChatId => _telegramChatId;
+
+  /// WebDAV backup: the server and credentials.
+  String _webdavUrl = '';
+  String get webdavUrl => _webdavUrl;
+  String _webdavUser = '';
+  String get webdavUser => _webdavUser;
+  String _webdavPassword = '';
+  String get webdavPassword => _webdavPassword;
+
+  /// Crossfade seconds between tracks (0 is a hard cut).
+  double _crossfadeSeconds = 0;
+  double get crossfadeSeconds => _crossfadeSeconds;
+
+  /// Whether playback pauses on a phone call (audio_session interruptions).
+  bool _pauseOnCall = true;
+  bool get pauseOnCall => _pauseOnCall;
+
+  /// The equalizer's band gains in dB, or empty for off (the platform
+  /// equalizer runs on Android).
+  List<double> _equalizerGains = const [];
+  List<double> get equalizerGains => List.unmodifiable(_equalizerGains);
+
+  /// The font choice: 'system' or one of the bundled families.
+  String _font = 'system';
+  String get font => _font;
+
+  /// The navigation bar's layout: tab ids in order, only the shown ones.
+  List<String> _navTabs = ['home', 'search', 'library', 'settings'];
+  List<String> get navTabs => List.unmodifiable(_navTabs);
+
+  /// Security: do not record history at all.
+  bool _incognito = false;
+  bool get incognito => _incognito;
+
+  /// Security: require the profile's passcode at launch.
+  bool _lockOnLaunch = false;
+  bool get lockOnLaunch => _lockOnLaunch;
+
+  /// The onboarding wizard ran already.
+  bool _onboarded = false;
+  bool get onboarded => _onboarded;
+
+  /// The home layout: shelf titles hidden by the editor.
+  List<String> _hiddenShelves = const [];
+  List<String> get hiddenShelves => List.unmodifiable(_hiddenShelves);
 
   /// Provider id -> enabled. Mirrors `ProviderRegistry` in the core.
   Map<String, bool> _providers = {
@@ -164,8 +262,89 @@ class SettingsController extends ChangeNotifier {
           (id, _) => MapEntry(id, providers[id] is bool ? providers[id]! as bool : false),
         );
       }
+      _restoreBacklog(saved);
     }
     notifyListeners();
+    // The core and the search flow learn what was restored.
+    await _core.setSoundcloudClientId(_soundcloudClientId);
+    await _core.setLyricsTokens(musixmatch: _musixmatchToken, genius: _geniusToken);
+    await _core.setProviderOrder(_providerOrder);
+    _applyProviderConfig();
+    _applyLiveConfig();
+  }
+
+  /// The crossfade length and the scrobbling tokens, pushed to wherever
+  /// playback reads them from.
+  void _applyLiveConfig() {
+    CrossfadeSettings.seconds = _crossfadeSeconds;
+    ScrobbleConfig.configure(
+      enabled: _scrobble,
+      listenbrainzToken: _listenbrainzToken,
+      lastfmApiKey: _lastfmApiKey,
+      lastfmSecret: _lastfmSecret,
+      lastfmSessionKey: _lastfmSessionKey,
+    );
+  }
+
+  void _restoreBacklog(Map<String, Object?> saved) {
+    if (saved['providerOrder'] is List<Object?>) {
+      _providerOrder = [
+        for (final id in saved['providerOrder'] as List<Object?>)
+          if (id is String) id,
+      ];
+      if (_providerOrder.isEmpty) {
+        _providerOrder = ['local', 'innertube', 'jiosaavn', 'navidrome', 'soundcloud'];
+      }
+    }
+    if (saved['lyricsSourceOrder'] is List<Object?>) {
+      _lyricsSourceOrder = [
+        for (final id in saved['lyricsSourceOrder'] as List<Object?>)
+          if (id is String) id,
+      ];
+    }
+    _soundcloudClientId = saved['soundcloudClientId'] as String? ?? '';
+    _musixmatchToken = saved['musixmatchToken'] as String? ?? '';
+    _geniusToken = saved['geniusToken'] as String? ?? '';
+    _navidromeUrl = saved['navidromeUrl'] as String? ?? '';
+    _navidromeUser = saved['navidromeUser'] as String? ?? '';
+    _navidromePassword = saved['navidromePassword'] as String? ?? '';
+    _proxyUrl = saved['proxyUrl'] as String? ?? '';
+    _scrobble = saved['scrobble'] is bool ? saved['scrobble']! as bool : false;
+    _listenbrainzToken = saved['listenbrainzToken'] as String? ?? '';
+    _lastfmApiKey = saved['lastfmApiKey'] as String? ?? '';
+    _lastfmSecret = saved['lastfmSecret'] as String? ?? '';
+    _lastfmSessionKey = saved['lastfmSessionKey'] as String? ?? '';
+    _telegramToken = saved['telegramToken'] as String? ?? '';
+    _telegramChatId = saved['telegramChatId'] as String? ?? '';
+    _webdavUrl = saved['webdavUrl'] as String? ?? '';
+    _webdavUser = saved['webdavUser'] as String? ?? '';
+    _webdavPassword = saved['webdavPassword'] as String? ?? '';
+    if (saved['crossfadeSeconds'] is num) {
+      _crossfadeSeconds = (saved['crossfadeSeconds']! as num).toDouble().clamp(0, 12);
+    }
+    if (saved['pauseOnCall'] is bool) _pauseOnCall = saved['pauseOnCall']! as bool;
+    if (saved['equalizerGains'] is List<Object?>) {
+      _equalizerGains = [
+        for (final g in saved['equalizerGains']! as List<Object?>)
+          if (g is num) g.toDouble(),
+      ];
+    }
+    _font = saved['font'] as String? ?? 'system';
+    if (saved['navTabs'] is List<Object?>) {
+      _navTabs = [
+        for (final t in saved['navTabs']! as List<Object?>)
+          if (t is String) t,
+      ];
+    }
+    if (saved['incognito'] is bool) _incognito = saved['incognito']! as bool;
+    if (saved['lockOnLaunch'] is bool) _lockOnLaunch = saved['lockOnLaunch']! as bool;
+    if (saved['onboarded'] is bool) _onboarded = saved['onboarded']! as bool;
+    if (saved['hiddenShelves'] is List<Object?>) {
+      _hiddenShelves = [
+        for (final h in saved['hiddenShelves']! as List<Object?>)
+          if (h is String) h,
+      ];
+    }
   }
 
   /// The last write's future, so tests (and anyone else who cares) can await
@@ -188,6 +367,34 @@ class SettingsController extends ChangeNotifier {
         'glassRadiusScale': _glassRadiusScale,
         'glassGlow': _glassGlow,
         'providers': _providers,
+        'providerOrder': _providerOrder,
+        'lyricsSourceOrder': _lyricsSourceOrder,
+        'soundcloudClientId': _soundcloudClientId,
+        'musixmatchToken': _musixmatchToken,
+        'geniusToken': _geniusToken,
+        'navidromeUrl': _navidromeUrl,
+        'navidromeUser': _navidromeUser,
+        'navidromePassword': _navidromePassword,
+        'proxyUrl': _proxyUrl,
+        'scrobble': _scrobble,
+        'listenbrainzToken': _listenbrainzToken,
+        'lastfmApiKey': _lastfmApiKey,
+        'lastfmSecret': _lastfmSecret,
+        'lastfmSessionKey': _lastfmSessionKey,
+        'telegramToken': _telegramToken,
+        'telegramChatId': _telegramChatId,
+        'webdavUrl': _webdavUrl,
+        'webdavUser': _webdavUser,
+        'webdavPassword': _webdavPassword,
+        'crossfadeSeconds': _crossfadeSeconds,
+        'pauseOnCall': _pauseOnCall,
+        'equalizerGains': _equalizerGains,
+        'font': _font,
+        'navTabs': _navTabs,
+        'incognito': _incognito,
+        'lockOnLaunch': _lockOnLaunch,
+        'onboarded': _onboarded,
+        'hiddenShelves': _hiddenShelves,
       });
 
   // ── appearance ──
@@ -307,7 +514,164 @@ class SettingsController extends ChangeNotifier {
     if (!_providers.containsKey(id)) return;
     _providers[id] = on;
     notifyListeners();
+    _applyProviderConfig();
     _save();
+  }
+
+  // ── the backlog's setters ──
+
+  /// The provider merge order; also pushes it into the core's registry.
+  Future<void> setProviderOrder(List<String> order) async {
+    _providerOrder = order.toSet().toList();
+    notifyListeners();
+    await _core.setProviderOrder(_providerOrder);
+    _applyProviderConfig();
+    _save();
+  }
+
+  void setLyricsSourceOrder(List<String> order) {
+    _lyricsSourceOrder = order;
+    notifyListeners();
+    _save();
+  }
+
+  Future<void> setSoundcloudClientId(String id) async {
+    _soundcloudClientId = id.trim();
+    notifyListeners();
+    await _core.setSoundcloudClientId(_soundcloudClientId);
+    _applyProviderConfig();
+    _save();
+  }
+
+  Future<void> setLyricsTokens({String? musixmatch, String? genius}) async {
+    if (musixmatch != null) _musixmatchToken = musixmatch.trim();
+    if (genius != null) _geniusToken = genius.trim();
+    notifyListeners();
+    await _core.setLyricsTokens(
+      musixmatch: _musixmatchToken,
+      genius: _geniusToken,
+    );
+    _save();
+  }
+
+  void setNavidrome({required String url, required String user, required String password}) {
+    _navidromeUrl = url.trim();
+    _navidromeUser = user.trim();
+    _navidromePassword = password;
+    notifyListeners();
+    _applyProviderConfig();
+    _save();
+  }
+
+  void setProxyUrl(String url) {
+    _proxyUrl = url.trim();
+    notifyListeners();
+    _save();
+  }
+
+  void setScrobble(bool on) {
+    _scrobble = on;
+    _applyLiveConfig();
+    notifyListeners();
+    _save();
+  }
+
+  void setListenbrainzToken(String token) {
+    _listenbrainzToken = token.trim();
+    _applyLiveConfig();
+    notifyListeners();
+    _save();
+  }
+
+  void setLastfm({String? apiKey, String? secret, String? sessionKey}) {
+    if (apiKey != null) _lastfmApiKey = apiKey.trim();
+    if (secret != null) _lastfmSecret = secret.trim();
+    if (sessionKey != null) _lastfmSessionKey = sessionKey.trim();
+    _applyLiveConfig();
+    notifyListeners();
+    _save();
+  }
+
+  void setTelegram({String? token, String? chatId}) {
+    if (token != null) _telegramToken = token.trim();
+    if (chatId != null) _telegramChatId = chatId.trim();
+    notifyListeners();
+    _save();
+  }
+
+  void setWebdav({String? url, String? user, String? password}) {
+    if (url != null) _webdavUrl = url.trim();
+    if (user != null) _webdavUser = user.trim();
+    if (password != null) _webdavPassword = password;
+    notifyListeners();
+    _save();
+  }
+
+  void setCrossfadeSeconds(double seconds) {
+    _crossfadeSeconds = seconds.clamp(0, 12);
+    CrossfadeSettings.seconds = _crossfadeSeconds;
+    notifyListeners();
+    _save();
+  }
+
+  void setPauseOnCall(bool on) {
+    _pauseOnCall = on;
+    notifyListeners();
+    _save();
+  }
+
+  void setEqualizerGains(List<double> gains) {
+    _equalizerGains = List.unmodifiable(gains);
+    notifyListeners();
+    _save();
+  }
+
+  void setFont(String font) {
+    _font = font;
+    notifyListeners();
+    _save();
+  }
+
+  void setNavTabs(List<String> tabs) {
+    if (tabs.isEmpty) return;
+    _navTabs = tabs.toSet().toList();
+    notifyListeners();
+    _save();
+  }
+
+  void setIncognito(bool on) {
+    _incognito = on;
+    notifyListeners();
+    _save();
+  }
+
+  void setLockOnLaunch(bool on) {
+    _lockOnLaunch = on;
+    notifyListeners();
+    _save();
+  }
+
+  void setOnboarded() {
+    _onboarded = true;
+    notifyListeners();
+    _save();
+  }
+
+  void setHiddenShelves(List<String> titles) {
+    _hiddenShelves = titles;
+    notifyListeners();
+    _save();
+  }
+
+  /// Push the provider configuration the search and stream flows read.
+  void _applyProviderConfig() {
+    ProviderConfig.configure(
+      order: _providerOrder,
+      enabled: _providers.entries.where((e) => e.value).map((e) => e.key).toSet(),
+      navidromeUrl: _navidromeUrl,
+      navidromeUser: _navidromeUser,
+      navidromePassword: _navidromePassword,
+    );
   }
 
   // ── storage ──

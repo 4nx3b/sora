@@ -15,7 +15,9 @@ import 'package:http/http.dart' as http;
 
 import '../bridge/models.dart';
 import '../bridge/sora_core.dart';
+import '../state/provider_config.dart';
 import 'innertube.dart' as innertube;
+import 'navidrome.dart';
 import 'ytm_auth.dart';
 
 class ProviderClient {
@@ -47,13 +49,121 @@ class ProviderClient {
     );
   }
 
-  /// Ranked remote results, or `null` when there is no provider or no network.
+  /// Ranked remote results from every enabled source in the user's order
+  /// (FEATURES.md, "Providers"), or `null` when nothing answers.
   Future<List<Track>?> search(String query) async {
+    final ordered = <Track>[];
+    var any = false;
+    for (final id in ProviderConfig.searchOrder) {
+      final results = switch (id) {
+        'innertube' => await _searchInnerTube(query),
+        'jiosaavn' => await _searchJiosaavn(query),
+        'soundcloud' => await _searchSoundcloud(query),
+        'navidrome' => await _searchNavidrome(query),
+        _ => null,
+      };
+      if (results != null && results.isNotEmpty) {
+        any = true;
+        ordered.addAll(results);
+      }
+    }
+    if (!any) return null;
+    // One ranking pass over the merge, in provider order: the stable sort
+    // keeps the first provider's copy of a tie.
+    return _core.rankTracks(query, ordered);
+  }
+
+  Future<List<Track>?> _searchInnerTube(String query) async {
     final request = await _core.searchHttpRequest(query);
     if (request == null) return null;
     final body = await _send(request);
     if (body == null) return null;
     return _core.ingestSearchResults(query, body);
+  }
+
+  Future<List<Track>?> _searchJiosaavn(String query) async {
+    final request = await _core.jiosaavnSearchRequest(query);
+    if (request == null) return null;
+    final body = await _send(request);
+    if (body == null) return null;
+    final tracks = await _core.parseJiosaavnSearch(body);
+    return tracks.isEmpty ? null : tracks;
+  }
+
+  Future<List<Track>?> _searchSoundcloud(String query) async {
+    final request = await _core.soundcloudSearchRequest(query);
+    if (request == null) return null; // no client id configured
+    final body = await _send(request);
+    if (body == null) return null;
+    final tracks = await _core.parseSoundcloudSearch(body);
+    return tracks.isEmpty ? null : tracks;
+  }
+
+  Future<List<Track>?> _searchNavidrome(String query) async {
+    if (!ProviderConfig.navidrome.configured) return null;
+    final client = NavidromeClient(ProviderConfig.navidrome);
+    try {
+      final tracks = await client.search(query);
+      return tracks.isEmpty ? null : tracks;
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Search suggestions while typing (InnerTube's own dropdown).
+  Future<List<String>> suggestions(String query) async {
+    if (query.trim().isEmpty || !ProviderConfig.isOn('innertube')) return const [];
+    final request = await _core.suggestionsHttpRequest(query);
+    if (request == null) return const [];
+    final body = await _send(request);
+    if (body == null) return const [];
+    return _core.parseSuggestions(body);
+  }
+
+  /// The playable URI for any provider's track, or null when it cannot be
+  /// resolved. The player asks this; local files and extensions stay with it.
+  Future<Uri?> sourceFor(Track track) async {
+    final local = track.localPath;
+    if (local != null) return Uri.file(local);
+    return switch (track.provider) {
+      'innertube' => await _innertubeStream(track),
+      'jiosaavn' => await _jiosaavnStream(track),
+      'soundcloud' => await _soundcloudStream(track),
+      'navidrome' => _navidromeStream(track),
+      _ => null,
+    };
+  }
+
+  Future<Uri?> _innertubeStream(Track track) async {
+    if (!track.id.startsWith(_innertubePrefix)) return null;
+    final format = await resolve(track);
+    return format?.url == null ? null : Uri.tryParse(format!.url!);
+  }
+
+  Future<Uri?> _jiosaavnStream(Track track) async {
+    final songId = track.id.substring('jiosaavn:'.length);
+    final details = await _core.jiosaavnSongRequest(songId);
+    if (details == null) return null;
+    final body = await _send(details);
+    if (body == null) return null;
+    final url = await _core.jiosaavnMediaUrl(body);
+    return url == null ? null : Uri.tryParse(url);
+  }
+
+  Future<Uri?> _soundcloudStream(Track track) async {
+    final trackId = track.id.substring('soundcloud:'.length);
+    final streams = await _core.soundcloudStreamsRequest(trackId);
+    if (streams == null) return null;
+    final body = await _send(streams);
+    if (body == null) return null;
+    final url = await _core.soundcloudParseStreams(body);
+    return url == null ? null : Uri.tryParse(url);
+  }
+
+  Uri? _navidromeStream(Track track) {
+    if (!ProviderConfig.navidrome.configured) return null;
+    final id = track.id.substring('navidrome:'.length);
+    return NavidromeClient(ProviderConfig.navidrome).streamUrl(id);
   }
 
   /// The stream to play for [track], chosen in Rust for the current quality.

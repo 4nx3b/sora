@@ -29,6 +29,10 @@ dependencies:
   # this is the platform sink and the notification/lockscreen controls.
   just_audio: ^0.9.40
   audio_service: ^0.18.15
+  # Interruptions (a phone call) and noisy-route changes pause playback
+  # (FEATURES.md, "Pause on call"); just_audio already depends on it, this
+  # makes the import explicit.
+  audio_session: ^0.1.25
   # The iOS style (Settings > Appearance > iOS): Apple's Liquid Glass as a
   # material — bars, buttons, controls, sheets, alerts and popovers (pub.dev/
   # packages/liquidum). Replaces the earlier hand-drawn liquid glass port.

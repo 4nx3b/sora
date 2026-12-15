@@ -86,12 +86,15 @@ class _SoraAppState extends State<SoraApp> {
     // Installed extensions load with the app, so their search answers from
     // the first query on — not only after the extensions page was opened.
     ExtensionsController.instance.restore();
-    // Something to play from the first frame; a provider replaces it.
-    _player.load(
-      [catalogue.featured, ...catalogue.recentlyPlayed],
-      startIndex: 0,
-    );
-    _player.setLyrics(catalogue.featuredLyrics);
+    // Something to play from the first frame; a restored session or a
+    // provider replaces it (FEATURES.md, "Queue persistence").
+    if (_player.snapshot.current == null) {
+      _player.load(
+        [catalogue.featured, ...catalogue.recentlyPlayed],
+        startIndex: 0,
+      );
+      _player.setLyrics(catalogue.featuredLyrics);
+    }
   }
 
   @override

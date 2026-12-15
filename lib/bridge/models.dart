@@ -333,3 +333,95 @@ class Tuning {
 
   bool get isNeutral => speed == 1.0 && pitchSemitones == 0.0;
 }
+
+// ── the FEATURES.md backlog's models (rust/src/{preload,autoeq,analysis,
+// lyrics_sources,tags}.rs) ───────────────────────────────────────────────
+
+/// One planned pre-resolve: the queue offset (1 = the track after current)
+/// and when, in milliseconds of the current track, to resolve it.
+class PreloadStep {
+  const PreloadStep({required this.queueOffset, required this.atMs});
+
+  final int queueOffset;
+  final int atMs;
+}
+
+/// One equalizer band: the ISO centre and the gain that landed on it.
+class EqBand {
+  const EqBand({required this.frequencyHz, required this.gainDb});
+
+  final double frequencyHz;
+  final double gainDb;
+}
+
+/// The Audio Lab's verdict on one piece of audio.
+class AnalysisReport {
+  const AnalysisReport({
+    required this.integratedLufs,
+    required this.truePeakDbtp,
+    required this.spectrum,
+    required this.channels,
+    required this.sampleRate,
+    required this.durationMs,
+  });
+
+  /// ITU-R BS.1770-4 gated integrated loudness, LUFS. Negative infinity is
+  /// silence (the gates closed).
+  final double integratedLufs;
+
+  /// True-peak estimate, 4x oversampled, dBTP.
+  final double truePeakDbtp;
+
+  /// One 0-1 magnitude per octave band of [SPECTRUM_BANDS], normalized to the
+  /// loudest band.
+  final List<double> spectrum;
+
+  /// The stream the numbers were measured on.
+  final int channels;
+  final int sampleRate;
+  final int durationMs;
+
+  /// The octave-band centres the spectrum reports (Hz).
+  static const spectrumBands = [
+    31.25, 62.5, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0,
+  ];
+}
+
+/// A KuGou search hit: what its download call needs.
+class KuGouCandidate {
+  const KuGouCandidate({
+    required this.id,
+    required this.accessKey,
+    required this.durationMs,
+  });
+
+  final String id;
+  final String accessKey;
+  final int durationMs;
+}
+
+/// A Genius search hit: the song id and its page URL.
+class GeniusHit {
+  const GeniusHit({
+    required this.id,
+    required this.title,
+    required this.artist,
+    required this.url,
+  });
+
+  final int id;
+  final String title;
+  final String artist;
+  final String url;
+}
+
+/// The tags an export writes (mirrors `VorbisComment` in rust/src/tags.rs).
+class ExportTags {
+  const ExportTags({this.title, this.artist, this.album});
+
+  final String? title;
+  final String? artist;
+  final String? album;
+
+  bool get isEmpty => title == null && artist == null && album == null;
+}
