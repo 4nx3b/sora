@@ -453,6 +453,14 @@ pub fn resolve_stream(body: String) -> Option<AudioFormat> {
 mod tests {
     use super::*;
 
+    // Every test here drives the one global ENGINE and cargo runs tests in
+    // parallel, so they take this lock to run one at a time.
+    static ENGINE_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn serial() -> std::sync::MutexGuard<'static, ()> {
+        ENGINE_TESTS.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     fn track(id: &str, ms: u64) -> Track {
         Track {
             id: id.into(),
@@ -469,6 +477,7 @@ mod tests {
 
     #[test]
     fn the_snapshot_reports_the_queue_it_was_given() {
+        let _serial = serial();
         set_queue(vec![track("a", 180_000), track("b", 200_000)], 0);
         set_playing(true);
         set_position(4_000);
@@ -482,6 +491,7 @@ mod tests {
 
     #[test]
     fn previous_restarts_the_track_before_it_steps_back() {
+        let _serial = serial();
         set_queue(vec![track("a", 180_000), track("b", 180_000)], 1);
         set_position(9_000);
         assert_eq!(skip_previous().unwrap().id, "b", "restarts 'b' first");
@@ -491,11 +501,13 @@ mod tests {
 
     #[test]
     fn timecodes_come_from_rust() {
+        let _serial = serial();
         assert_eq!(timecode(181_000), "3:01");
     }
 
     #[test]
     fn chunk_plans_are_range_headers() {
+        let _serial = serial();
         let plan = chunk_plan(500_000, 0, 256_000, 512_000);
         assert_eq!(plan[0], "bytes=0-255999");
         assert_eq!(plan.len(), 2);
@@ -503,6 +515,7 @@ mod tests {
 
     #[test]
     fn lyrics_round_trip_through_the_engine() {
+        let _serial = serial();
         let l = load_lyrics("[00:10.00]First light\n[00:20.00]Harbour wall\n".into());
         assert!(l.synced);
         assert_eq!(active_lyric_line(5_000), None);
