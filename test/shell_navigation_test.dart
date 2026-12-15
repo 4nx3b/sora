@@ -93,16 +93,16 @@ void main() {
     expect(find.text('Sources'), findsWidgets);
   });
 
-  testWidgets('the night theme can be switched on from settings',
+  testWidgets('dark mode can be switched on from settings',
       (tester) async {
     final settings = SettingsController();
     addTearDown(settings.dispose);
 
     await _open(tester, settings: settings);
     await _tapLabel(tester, 'Settings');
-    await _tapLabel(tester, 'Night edition');
+    await _tapLabel(tester, 'Dark mode');
 
-    expect(settings.mode.name, 'night');
+    expect(settings.dark, isTrue);
     expect(tester.takeException(), isNull);
   });
 

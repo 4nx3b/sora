@@ -114,9 +114,9 @@ class ExtensionRegistryClient {
     return parseRegistry(utf8.decode(res.bodyBytes));
   }
 
-  /// Downloads an entry's `.mornye-ext` package bytes.
-  Future<List<int>> downloadPackage(RegistryEntry entry) async {
-    final uri = Uri.parse(entry.downloadUrl);
+  /// Downloads bytes from [url], with the package timeout.
+  Future<List<int>> download(String url) async {
+    final uri = Uri.parse(url);
     final res = await _http.get(uri).timeout(const Duration(seconds: 60));
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw HttpException('HTTP ${res.statusCode} for $uri');
@@ -124,5 +124,136 @@ class ExtensionRegistryClient {
     return res.bodyBytes;
   }
 
+  /// Downloads an entry's `.mornye-ext` package bytes.
+  Future<List<int>> downloadPackage(RegistryEntry entry) =>
+      download(entry.downloadUrl);
+
   void close() => _http.close();
+}
+
+// ── repository links, resolved the way Mornye's Repo tab resolves them ──
+
+/// What a user typed into the repository field: a GitHub page, a raw
+/// registry URL, or something else that is taken as it is.
+enum RegistryLocation { direct, github }
+
+/// Parses an input into a registry location, as Mornye's `registry_location`
+/// does (rust_backend/crates/extensions/src/repository/urls.rs): a
+/// `github.com/<owner>/<repo>` page — with or without `/tree/<ref>` —
+/// becomes that repo's registry.json on raw.githubusercontent.com; a
+/// `raw.githubusercontent.com` URL is already a registry; anything else with
+/// a scheme is used as it is.
+({RegistryLocation kind, String? owner, String? repo, String? ref, String url})
+    registryLocation(String input) {
+  final raw = input.trim();
+  if (raw.contains('raw.githubusercontent.com')) {
+    return (
+      kind: RegistryLocation.direct,
+      owner: null,
+      repo: null,
+      ref: null,
+      url: raw,
+    );
+  }
+  for (final prefix in const ['https://github.com/', 'http://github.com/']) {
+    if (raw.startsWith(prefix)) {
+      final path = raw.substring(prefix.length);
+      final parts = path.split('/');
+      final owner = parts.isNotEmpty ? parts[0] : '';
+      final repository =
+          parts.length > 1 ? parts[1].replaceAll('.git', '') : '';
+      if (owner.isNotEmpty && repository.isNotEmpty) {
+        String? gitRef;
+        if (parts.length > 2 && (parts[2] == 'tree' || parts[2] == 'blob')) {
+          gitRef = parts.length > 3 ? parts[3] : null;
+        }
+        return (
+          kind: RegistryLocation.github,
+          owner: owner,
+          repo: repository,
+          ref: gitRef,
+          url: 'https://github.com/$owner/$repository',
+        );
+      }
+    }
+  }
+  return (
+    kind: RegistryLocation.direct,
+    owner: null,
+    repo: null,
+    ref: null,
+    url: raw,
+  );
+}
+
+/// The registry.json URLs to try, in order, for what the user typed:
+/// the raw.githubusercontent.com one first, and jsDelivr's mirror of the
+/// same file second for networks where raw.githubusercontent.com does not
+/// resolve.
+Future<List<String>> registryCandidates(String input, http.Client client) async {
+  final location = registryLocation(input);
+  final uri = Uri.tryParse(location.url);
+  if (uri == null || !uri.hasScheme) {
+    throw const FormatException(
+        'Paste a repository link, like '
+        'https://github.com/mornyeapp/Mornye-Extension');
+  }
+
+  if (location.kind == RegistryLocation.direct) {
+    final url = location.url.endsWith('registry.json')
+        ? location.url
+        : '${location.url.replaceAll(RegExp(r'/$'), '')}/registry.json';
+    return [url, ..._jsdelivrTwins(url)];
+  }
+
+  final owner = location.owner!;
+  final repo = location.repo!;
+  String branch = location.ref ?? '';
+  if (branch.isEmpty) {
+    // The repo's default branch, from the GitHub API; "main" when the API
+    // cannot be asked, as Mornye falls back.
+    try {
+      final api = Uri.parse('https://api.github.com/repos/$owner/$repo');
+      final res =
+          await client.get(api).timeout(const Duration(seconds: 15));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+        if (decoded is Map<String, Object?>) {
+          final b = decoded['default_branch'];
+          if (b is String && b.isNotEmpty) branch = b;
+        }
+      }
+    } on Object {
+      // DNS or reachability: fall through to the default.
+    }
+    branch = branch.isEmpty ? 'main' : branch;
+  }
+
+  final raw =
+      'https://raw.githubusercontent.com/$owner/$repo/$branch/registry.json';
+  return [
+    raw,
+    'https://cdn.jsdelivr.net/gh/$owner/$repo@$branch/registry.json',
+  ];
+}
+
+/// jsDelivr's mirror of a raw.githubusercontent.com URL, when there is one;
+/// an empty list when the URL is not that shape.
+List<String> _jsdelivrTwins(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri == null || uri.host != 'raw.githubusercontent.com') return const [];
+  final segments = uri.pathSegments;
+  if (segments.length < 2) return const [];
+  return [
+    'https://cdn.jsdelivr.net/gh/${segments[0]}/${segments[1]}@${segments[2]}'
+        '/${segments.skip(3).join('/')}',
+  ];
+}
+
+/// jsDelivr's mirror of a raw.githubusercontent.com download URL, for the
+/// same fallback reason: entries whose package cannot be fetched from
+/// raw.githubusercontent.com are re-fetched from the mirror.
+String? jsdelivrMirror(String url) {
+  final twins = _jsdelivrTwins(url);
+  return twins.isEmpty ? null : twins.first;
 }

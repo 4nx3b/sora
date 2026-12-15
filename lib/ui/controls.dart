@@ -2,10 +2,13 @@
 ///
 /// Rows, switches and segmented choices, all built from the design tokens so
 /// they match the rest of the app rather than looking like a form. Every one
-/// has a visible label, a 44px minimum target and a focus-visible ring.
+/// has a visible label, a 44px minimum target and a focus-visible ring. In the
+/// iOS style each control is UIKit's own instead — GlassSwitch,
+/// GlassSegmentedControl — exactly as liquidum draws them.
 library;
 
 import 'package:flutter/widgets.dart';
+import 'package:liquidum/liquidum.dart';
 
 import '../design/motion.dart';
 
@@ -134,6 +137,15 @@ class SoraSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = SoraTheme.of(context);
+
+    // UIKit's switch, whose thumb lifts into a liquid lens.
+    if (theme.isIos) {
+      return GlassSwitch(
+        value: value,
+        onChanged: (v) => onChanged(v),
+        activeColor: theme.colors.accent,
+      );
+    }
     final c = theme.colors;
 
     return Semantics(
@@ -204,7 +216,7 @@ class SoraSwitch extends StatelessWidget {
 }
 
 /// A small set of mutually exclusive choices (audio quality, sort order).
-class SegmentedChoice<T> extends StatelessWidget {
+class SegmentedChoice<T extends Object> extends StatelessWidget {
   const SegmentedChoice({
     super.key,
     required this.value,
@@ -221,6 +233,20 @@ class SegmentedChoice<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = SoraTheme.of(context);
+
+    // UIKit's segmented control, whose glass selection slides across.
+    if (theme.isIos) {
+      return GlassSegmentedControl<T>(
+        children: {
+          for (final (option, label) in options) option: Text(label),
+        },
+        groupValue: value,
+        onValueChanged: (v) {
+          if (v != null) onChanged(v);
+        },
+        tint: theme.colors.accent,
+      );
+    }
     final c = theme.colors;
 
     return Semantics(
@@ -328,6 +354,25 @@ class SettingGroup extends StatelessWidget {
     final theme = SoraTheme.of(context);
     final c = theme.colors;
 
+    // In the iOS style the group is one panel of Liquid Glass.
+    Widget frame(Widget body) => DecoratedBox(
+          decoration: BoxDecoration(
+            color: c.surfaceRaised,
+            borderRadius: Radii.lgAll,
+            border: Border.all(color: c.border),
+          ),
+          child: body,
+        );
+    if (theme.isIos) {
+      frame = (Widget body) => Glass(
+            radius: Radii.lg.x,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.x2),
+              child: body,
+            ),
+          );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -338,13 +383,8 @@ class SettingGroup extends StatelessWidget {
             style: theme.type.kicker.copyWith(color: c.text3),
           ),
         ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: c.surfaceRaised,
-            borderRadius: Radii.lgAll,
-            border: Border.all(color: c.border),
-          ),
-          child: Column(
+        frame(
+          Column(
             children: [
               for (var i = 0; i < children.length; i++) ...[
                 if (i > 0)

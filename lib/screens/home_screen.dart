@@ -94,9 +94,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   _IconControl(
                     icon: SoraIcons.theme,
-                    label: widget.settings.mode == ThemeMode.night
+                    label: widget.settings.dark
                         ? 'Switch to the light theme'
-                        : 'Switch to the night theme',
+                        : 'Switch to the dark theme',
                     onPressed: widget.settings.toggleTheme,
                   ),
                 ],

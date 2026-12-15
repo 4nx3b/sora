@@ -10,6 +10,11 @@ Status key:
 
 ## Providers and catalogue
 
+| sora-private | sora | Note |
+|---|---|---|
+| Google sign-in for YouTube Music | **Yes** | The real accounts.google.com page in a WebView; only the browser's cookies are kept (`lib/net/ytm_auth.dart`). With them the account's streams resolve (ANDROID_MUSIC + cookies — unauthenticated playback is LOGIN_REQUIRED on every client today) and the library loads |
+| YouTube Music history / liked songs / playlists | **Yes** | Settings > Network > YouTube Music account: liked songs, the account's playlists (tap to load into the queue) and history (`lib/screens/ytm_account_screen.dart`) |
+
 | Feature (sora-private) | Status | Where / note |
 |---|---|---|
 | InnerTube / YouTube Music search (providers/innertube) | Ported | rust/src/providers.rs, api.rs search_http_request; lib/net/provider_client.dart |
@@ -21,7 +26,7 @@ Status key:
 | Spotify import (modules/spotify) | Planned | import of playlists only, as in source |
 | Local files / music folders (library/LocalFolder*) | Partial | Track.local_path + cache pinning exist; folder scanning not built |
 | Provider order / switch (ProviderSwitch, audiolab/ProviderOrder) | Partial | ranking dedupes across providers; user ordering not built |
-| Extension repositories (Mornye Repo tab: registry.json, provider priority) | Ported | lib/net/extension_repo.dart + lib/state/extensions_state.dart: browse a registry, install .mornye-ext packages, persist repositories; provider priority per-plugin still planned |
+| Extension repositories (Mornye Repo tab: registry.json, provider priority) | Ported | lib/net/extension_repo.dart + lib/state/extensions_state.dart: paste a repository link (a GitHub page — tree/blob refs included — or a registry URL; resolved as Mornye's Repo tab resolves it, jsDelivr mirror as the fallback when raw.githubusercontent.com is unreachable) and install anything it offers, or install a downloaded `.mornye-ext`/`.sflx` file; repositories persist. Provider priority per-plugin still planned |
 | Search suggestions (search/suggestions, AppleMusicScraper) | Planned | scraping a third-party site; would be reimplemented against InnerTube suggestions |
 
 ## Lyrics
@@ -87,11 +92,13 @@ Status key:
 
 ## Settings
 
+| sora-private | sora | Note |
+|---|---|---|
+| Settings persist across restarts | **Yes** | settings.json in the app documents folder, written on every change, restored at start (`lib/state/settings_store.dart`) |
+| Styles | Paper and iOS | iOS is Apple's Liquid Glass via liquidum everywhere — bars, sheets, controls, icons; dark mode is a toggle inside either style (night/kintsugi removed) |
 | Feature | Status | Where / note |
 |---|---|---|
-| Appearance: night theme, reduced motion, frost on/off | Ported | lib/screens/settings_screen.dart |
-| Third style, Kintsugi (replaces Cymatic) | Ported | tokens, theme, settings picker; own icon family (lib/ui/kintsugi_icons.dart); contrast asserted in test/kintsugi_test.dart |
-| Liquid glass surfaces | Ported | lib/design/liquid_glass.dart, opt-in setting; springs derived from al1h3n/liquid-rust (see NOTICE) |
+| Appearance: dark mode (inside either style), reduced motion, frost on/off | Ported | lib/screens/settings_screen.dart; night/kintsugi styles removed with the iOS style's arrival |
 | Playback quality, metered network, offline | Ported | settings Playback/Network groups |
 | Storage page (cache budget) | Ported | settings Storage page |
 | Sources page | Partial | lists sources; only YouTube Music works |

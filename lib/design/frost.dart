@@ -6,30 +6,21 @@
 /// tint when the device asks for it. `BackdropFilter` costs a full-screen
 /// readback per unclipped use, which is why every one here is clipped.
 ///
-/// The optional liquid-glass treatment (Settings > Appearance > Liquid glass,
-/// from al1h3n/liquid-rust) layers a squircle bevel, lit rim and specular arc
-/// over the same blur.
+/// The iOS style does not use these at all — its glass is liquidum's own
+/// (lib/design/ios_glass.dart) — so FrostPane itself defers when that style
+/// is up.
 library;
 
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
-import '../design/motion.dart';
-
-import 'liquid_glass.dart';
+import 'ios_glass.dart';
+import 'motion.dart';
 import 'theme.dart';
 import 'tokens.dart';
 
 enum FrostTier { header, sheet, veil }
-
-/// The bevel radius for a pane from its border radius: the liquid-glass
-/// squircle needs a number, not a BorderRadius, and a zero radius means the
-/// default bevel (18, the sheet tier's xl).
-double _liquidRadius(BorderRadius r) {
-  final v = r.topLeft.x > 0 ? r.topLeft.x : r.bottomLeft.x;
-  return v > 0 ? v : 18;
-}
 
 extension on FrostTier {
   double get sigma => switch (this) {
@@ -46,28 +37,23 @@ extension on FrostTier {
 }
 
 /// The quality of the frost, set at the app root. `blurEnabled` false swaps
-/// every blur for an opaque tint; `liquidGlass` true layers the liquid-glass
-/// surface treatment (lib/design/liquid_glass.dart) over whichever frost is
-/// drawn. One pair of switches, whole app.
+/// every blur for an opaque tint. One switch, whole app.
 class FrostQuality extends InheritedWidget {
   const FrostQuality({
     super.key,
     required this.blurEnabled,
-    required this.liquidGlass,
     required super.child,
   });
 
   final bool blurEnabled;
-  final bool liquidGlass;
 
   static FrostQuality of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<FrostQuality>() ??
-      const FrostQuality(blurEnabled: true, liquidGlass: false, child: SizedBox());
+      const FrostQuality(blurEnabled: true, child: SizedBox());
 
   @override
   bool updateShouldNotify(FrostQuality oldWidget) =>
-      oldWidget.blurEnabled != blurEnabled ||
-      oldWidget.liquidGlass != liquidGlass;
+      oldWidget.blurEnabled != blurEnabled;
 }
 
 /// A frosted pane: blurred backdrop, tinted scrim, hairline border and the 1px
@@ -90,7 +76,16 @@ class FrostPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The iOS style's glass is liquidum's own, drawn from its own material
+    // with its own corner radius; the frost does not layer under it.
     final theme = SoraTheme.of(context);
+    if (theme.isIos) {
+      return IosGlassPanel(
+        radius: _cornerRadius(borderRadius),
+        padding: padding,
+        child: child,
+      );
+    }
     final c = theme.colors;
     final quality = FrostQuality.of(context);
     final blur = quality.blurEnabled;
@@ -103,11 +98,7 @@ class FrostPane extends StatelessWidget {
       decoration: BoxDecoration(
         color: c.surfaceRaised.withValues(alpha: tint),
         borderRadius: borderRadius,
-        // The liquid-glass rim replaces the hairline when it is on: the bevel
-        // is the edge, drawn in LiquidGlassPane.
-        border: border && !quality.liquidGlass
-            ? Border.all(color: c.border, width: 1)
-            : null,
+        border: border ? Border.all(color: c.border, width: 1) : null,
       ),
       child: Stack(
         children: [
@@ -123,14 +114,7 @@ class FrostPane extends StatelessWidget {
               ),
             ),
           ),
-          // The pane spans the whole surface; the content keeps its padding
-          // inside it, under the bevel and the specular arc.
-          quality.liquidGlass
-              ? LiquidGlassPane(
-                  radius: _liquidRadius(borderRadius),
-                  child: Padding(padding: padding, child: child),
-                )
-              : Padding(padding: padding, child: child),
+          Padding(padding: padding, child: child),
         ],
       ),
     );
@@ -147,6 +131,12 @@ class FrostPane extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The single corner radius of a pane, for glass that takes a number.
+double _cornerRadius(BorderRadius r) {
+  final v = r.topLeft.x > 0 ? r.topLeft.x : r.bottomLeft.x;
+  return v > 0 ? v : 18;
 }
 
 /// The scrim behind an open sheet: a 3px blur and a wash, as `.scrim` does.

@@ -3,11 +3,16 @@
 /// Each plugin is a manifest plus one script, saved under the app documents
 /// folder (extensions/<slug>/manifest.json, main.js) and loaded again at start.
 ///
-/// Two install paths share that storage: the direct manifest+script pair (the
-/// Extensions page's URL fields) and Mornye's `.mornye-ext` packages from a
-/// repository's registry.json (lib/net/extension_repo.dart) — a zip holding
-/// the manifest and the script, unzipped with package:archive before the same
-/// load-and-save step runs.
+/// Extensions arrive two ways, and only these two (the manifest-and-script URL
+/// pair the screen once offered is gone: it asked for two exact file URLs that
+/// a repository was never meant to be browsed through):
+///
+///  * a repository link — `github.com/<owner>/<repo>` or a registry URL —
+///    which is resolved to its registry.json exactly as Mornye's own Repo tab
+///    resolves it, entries then installed from the registry's packages; and
+///  * a package file already downloaded to the device (`.mornye-ext`,
+///    `.sflx`, or a zip of the same shape), unzipped with package:archive
+///    before the same load-and-save step runs.
 library;
 
 import 'dart:convert';
@@ -53,8 +58,8 @@ class ExtensionsController extends ChangeNotifier {
 
   List<InstalledExtension> get items => List.unmodifiable(_items);
 
-  /// Repository URLs the user added (registry.json links), persisted beside
-  /// the extensions themselves so the browse list survives a restart.
+  /// Repository links the user added, persisted beside the extensions
+  /// themselves so the browse list survives a restart.
   List<String> get repos => List.unmodifiable(_repos);
   bool get busy => _busy;
   String? get error => _error;
@@ -149,45 +154,6 @@ class ExtensionsController extends ChangeNotifier {
     return utf8.decode(res.bodyBytes);
   }
 
-  /// Download, validate (Rust rejects bad manifests), load and save.
-  Future<bool> install(String manifestUrl, String scriptUrl) async {
-    final native = _native;
-    if (native == null) {
-      _error = 'Plugins need the native core, which did not load.';
-      notifyListeners();
-      return false;
-    }
-    _busy = true;
-    _error = null;
-    notifyListeners();
-    try {
-      final manifest = (await _get(manifestUrl))!;
-      final script = (await _get(scriptUrl))!;
-      final name = ((jsonDecode(manifest) as Map<Object?, Object?>)['name'] ?? '')
-          .toString();
-      final slug = _slug(name);
-      if (_items.any((e) => e.slug == slug)) {
-        throw StateError('"$name" is already installed');
-      }
-      final loaded = _load(native, slug, manifest, script);
-      final root = await _root();
-      if (root != null) {
-        final dir = Directory('${root.path}/$slug');
-        await dir.create(recursive: true);
-        await File('${dir.path}/manifest.json').writeAsString(manifest);
-        await File('${dir.path}/main.js').writeAsString(script);
-      }
-      _items.add(loaded);
-      return true;
-    } catch (e) {
-      _error = 'Install failed: $e';
-      return false;
-    } finally {
-      _busy = false;
-      notifyListeners();
-    }
-  }
-
   Future<void> remove(InstalledExtension ext) async {
     try {
       _native?.invokeRaw('ext_unload', {'id': ext.id});
@@ -205,21 +171,40 @@ class ExtensionsController extends ChangeNotifier {
 
   // ── repositories ──
 
-  /// Fetches a registry, remembers its URL, and returns it for the caller to
-  /// list. Null when the fetch fails; [error] carries the reason.
+  /// Resolves what the user typed — a repository link like
+  /// `github.com/mornyeapp/Mornye-Extension` or a registry URL — to its
+  /// registry, and returns it for the caller to list. The link is remembered
+  /// so the repository can be re-browsed after a restart. Null when no
+  /// candidate URL could be fetched; [error] carries the reason.
   Future<ExtensionRegistry?> addRepository(String repoUrl) async {
     _busy = true;
     _error = null;
     notifyListeners();
     try {
-      final registry =
-          await ExtensionRegistryClient(client: _http).fetch(repoUrl);
-      if (!_repos.contains(repoUrl.trim())) {
-        _repos.add(repoUrl.trim());
-        await _saveRepos();
+      final candidates = await registryCandidates(repoUrl, _http);
+      Object? lastError;
+      for (final candidate in candidates) {
+        try {
+          final body = await _get(candidate);
+          final registry = parseRegistry(body!);
+          if (registry.entries.isNotEmpty) {
+            if (!_repos.contains(repoUrl.trim())) {
+              _repos.add(repoUrl.trim());
+              await _saveRepos();
+            }
+            return registry;
+          }
+          lastError = FormatException(
+              '$candidate has no installable extensions');
+        } on Object catch (e) {
+          // This candidate could not be fetched (raw.githubusercontent.com is
+          // unreachable on some networks); the jsDelivr mirror is next.
+          lastError = e;
+        }
       }
-      return registry;
-    } catch (e) {
+      _error = 'Repository failed: $lastError';
+      return null;
+    } on Object catch (e) {
       _error = 'Repository failed: $e';
       return null;
     } finally {
@@ -240,9 +225,12 @@ class ExtensionsController extends ChangeNotifier {
     await File('${root.path}/repos.json').writeAsString(jsonEncode(_repos));
   }
 
+  // ── installs ──
+
   /// Installs an entry straight from a repository: downloads its
-  /// `.mornye-ext` package, unzips manifest and script, and runs the same
-  /// validate-load-save path as a direct install.
+  /// `.mornye-ext`/`.sflx` package — from the registry's URL, or jsDelivr's
+  /// mirror of it when raw.githubusercontent.com cannot be reached — unzips
+  /// manifest and script, and runs the validate-load-save path.
   Future<bool> installEntry(RegistryEntry entry) async {
     final native = _native;
     if (native == null) {
@@ -254,21 +242,24 @@ class ExtensionsController extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
-      final bytes =
-          await ExtensionRegistryClient(client: _http).downloadPackage(entry);
+      List<int> bytes;
+      try {
+        bytes =
+            await ExtensionRegistryClient(client: _http).downloadPackage(entry);
+      } on Object {
+        // raw.githubusercontent.com refused; try the mirror of the same file.
+        final mirror = jsdelivrMirror(entry.downloadUrl);
+        if (mirror == null) rethrow;
+        bytes = await ExtensionRegistryClient(client: _http)
+            .download(mirror);
+      }
       final pair = _unpack(bytes);
       final slug = _slug(entry.label);
       if (_items.any((e) => e.slug == slug)) {
         throw StateError('"${entry.label}" is already installed');
       }
       final loaded = _load(native, slug, pair.$1, pair.$2);
-      final root = await _root();
-      if (root != null) {
-        final dir = Directory('${root.path}/${loaded.slug}');
-        await dir.create(recursive: true);
-        await File('${dir.path}/manifest.json').writeAsString(pair.$1);
-        await File('${dir.path}/main.js').writeAsString(pair.$2);
-      }
+      await _save(loaded, pair);
       _items.add(loaded);
       return true;
     } catch (e) {
@@ -280,7 +271,51 @@ class ExtensionsController extends ChangeNotifier {
     }
   }
 
-  /// The manifest and script inside a `.mornye-ext` package: a zip whose
+  /// Installs from a package file the user already downloaded
+  /// (`.mornye-ext`, `.sflx`, or a zip of the same shape).
+  Future<bool> installFromFile(String path) async {
+    final native = _native;
+    if (native == null) {
+      _error = 'Plugins need the native core, which did not load.';
+      notifyListeners();
+      return false;
+    }
+    _busy = true;
+    _error = null;
+    notifyListeners();
+    try {
+      final bytes = await File(path).readAsBytes();
+      final pair = _unpack(bytes);
+      final name =
+          ((jsonDecode(pair.$1) as Map<Object?, Object?>)['name'] ?? 'Extension')
+              .toString();
+      final slug = _slug(name);
+      if (_items.any((e) => e.slug == slug)) {
+        throw StateError('"$name" is already installed');
+      }
+      final loaded = _load(native, slug, pair.$1, pair.$2);
+      await _save(loaded, pair);
+      _items.add(loaded);
+      return true;
+    } catch (e) {
+      _error = 'Install failed: $e';
+      return false;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _save(InstalledExtension loaded, (String, String) pair) async {
+    final root = await _root();
+    if (root == null) return;
+    final dir = Directory('${root.path}/${loaded.slug}');
+    await dir.create(recursive: true);
+    await File('${dir.path}/manifest.json').writeAsString(pair.$1);
+    await File('${dir.path}/main.js').writeAsString(pair.$2);
+  }
+
+  /// The manifest and script inside a `.mornye-ext`/`.sflx` package: a zip whose
   /// root carries `manifest.json` and one JavaScript file. The script is
   /// `main.js`/`index.js` when named, else the first `.js` at the root.
   (String, String) _unpack(List<int> bytes) {

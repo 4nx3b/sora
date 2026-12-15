@@ -3,7 +3,11 @@
 /// One drag controller drives the whole transition (sheet offset, scrim,
 /// artwork size and the pill's fade), so there is a single clock to scrub and
 /// a single end state under reduced motion. The artwork is the shared element:
-/// it grows from the pill into the sheet rather than cross-fading.
+/// it grows from the pill into the sheet rather than cross-fading. Opening
+/// settles on Mornye's standard spring; closing lands with the weight of its
+/// landing spring, a few points past the resting place and back (GPL-3.0,
+/// see NOTICE). In the iOS style the surfaces themselves are Liquid Glass
+/// (FrostPane defers to lib/design/ios_glass.dart when that style is up).
 library;
 
 import 'package:flutter/widgets.dart';
@@ -54,19 +58,21 @@ class _PlayerSheetState extends State<PlayerSheet>
   }
 
   void _open() {
-    if (SoraTheme.of(context).reducedMotion) {
-      _expand.value = 1;
-    } else {
-      _expand.animateTo(1, curve: Motion.ease);
-    }
+    springTo(
+      _expand,
+      1,
+      spec: SoraSprings.standard,
+      reducedMotion: SoraTheme.of(context).reducedMotion,
+    );
   }
 
   void _close() {
-    if (SoraTheme.of(context).reducedMotion) {
-      _expand.value = 0;
-    } else {
-      _expand.animateBack(0, curve: Motion.ease);
-    }
+    springTo(
+      _expand,
+      0,
+      spec: SoraSprings.landing,
+      reducedMotion: SoraTheme.of(context).reducedMotion,
+    );
   }
 
   @override

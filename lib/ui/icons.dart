@@ -4,14 +4,15 @@
 /// (1.5px), matched to the adjacent text, and hidden from screen readers unless
 /// it is the only label on a control.
 ///
-/// When the theme mode is Kintsugi the glyph swaps to the brush family
-/// (kintsugi_icons.dart) wholesale, so every screen restyles with the theme.
+/// When the iOS style is up the glyph swaps to Cupertino's own set wholesale
+/// (`_iosGlyphs` below), so every screen restyles with the theme.
 library;
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 
 import '../design/theme.dart';
-import 'kintsugi_icons.dart';
+import 'icons_extra.dart' show SoraIconsExtra;
 
 @immutable
 class SoraIconData {
@@ -247,15 +248,25 @@ class SoraIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = color ?? DefaultTextStyle.of(context).style.color ?? const Color(0xFF14130F);
-    // The Kintsugi family when that style is up; the drafting set otherwise.
     final theme = SoraTheme.maybeOf(context);
-    final data = theme == null || theme.mode != ThemeMode.kintsugi
-        ? icon
-        : (kintsugiGlyphFor(icon) ?? icon);
+    // Cupertino's own glyphs when the iOS style is up; the drafting set
+    // otherwise.
+    if (theme != null && theme.isIos) {
+      final glyph = _iosGlyphs[icon];
+      if (glyph != null) {
+        Widget painted = Icon(glyph, size: size, color: c);
+        if (semanticLabel != null) {
+          painted = Semantics(label: semanticLabel, image: true, child: painted);
+        } else {
+          painted = ExcludeSemantics(child: painted);
+        }
+        return painted;
+      }
+    }
     final painted = SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(painter: _IconPainter(icon: data, color: c, box: size)),
+      child: CustomPaint(painter: _IconPainter(icon: icon, color: c, box: size)),
     );
     if (semanticLabel == null) {
       return ExcludeSemantics(child: painted);
@@ -263,6 +274,47 @@ class SoraIcon extends StatelessWidget {
     return Semantics(label: semanticLabel, image: true, child: painted);
   }
 }
+
+/// Cupertino's glyph for one of the app's icons, or null when there is no
+/// mapping. Controls that need a real `IconData` in the iOS style
+/// (GlassButton's icon, for instance) look it up here.
+IconData? iosGlyphFor(SoraIconData icon) => _iosGlyphs[icon];
+
+/// Cupertino's glyph for each icon of both sets, keyed by the icon instance
+/// (identity — SoraIconData defines no ==). In the iOS style these are drawn
+/// instead of the drafting set, so even the icons are UIKit's.
+final Map<Object, IconData> _iosGlyphs = {
+  SoraIcons.play: CupertinoIcons.play_fill,
+  SoraIcons.pause: CupertinoIcons.pause,
+  SoraIcons.skipNext: CupertinoIcons.forward_fill,
+  SoraIcons.skipPrevious: CupertinoIcons.backward_fill,
+  SoraIcons.shuffle: CupertinoIcons.shuffle,
+  SoraIcons.repeat: CupertinoIcons.repeat,
+  SoraIcons.repeatOne: CupertinoIcons.repeat_1,
+  SoraIcons.search: CupertinoIcons.search,
+  SoraIcons.home: CupertinoIcons.home,
+  SoraIcons.library: CupertinoIcons.music_albums,
+  SoraIcons.queue: CupertinoIcons.list_bullet,
+  SoraIcons.close: CupertinoIcons.xmark,
+  SoraIcons.chevronLeft: CupertinoIcons.chevron_left,
+  SoraIcons.chevronRight: CupertinoIcons.chevron_right,
+  SoraIcons.chevronDown: CupertinoIcons.chevron_down,
+  SoraIcons.downloaded: CupertinoIcons.checkmark_circle,
+  SoraIcons.theme: CupertinoIcons.circle_lefthalf_fill,
+  SoraIcons.lyrics: CupertinoIcons.text_quote,
+  SoraIconsExtra.settings: CupertinoIcons.gear,
+  SoraIconsExtra.artist: CupertinoIcons.person,
+  SoraIconsExtra.album: CupertinoIcons.disc_3,
+  SoraIconsExtra.download: CupertinoIcons.arrow_down_circle,
+  SoraIconsExtra.storage: CupertinoIcons.external_drive,
+  SoraIconsExtra.providers: CupertinoIcons.antenna_radiowaves_left_right,
+  SoraIconsExtra.info: CupertinoIcons.info,
+  SoraIconsExtra.history: CupertinoIcons.clock,
+  SoraIconsExtra.heart: CupertinoIcons.heart_fill,
+  SoraIconsExtra.playlist: CupertinoIcons.music_note_list,
+  SoraIconsExtra.arrowUp: CupertinoIcons.arrow_up,
+  SoraIconsExtra.more: CupertinoIcons.ellipsis,
+};
 
 class _IconPainter extends CustomPainter {
   _IconPainter({required this.icon, required this.color, required this.box});

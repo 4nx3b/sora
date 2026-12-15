@@ -1,6 +1,6 @@
 /// The app shell: theme host, navigator, tab bar and the player above both.
 ///
-/// Three things live here and nowhere else:
+/// Four things live here and nowhere else:
 ///   * a `WidgetsApp`, so there is a real `Navigator` for pushed pages
 ///     (album, artist, queue, settings). Without it every `Navigator.of`
 ///     call throws and nothing can be opened.
@@ -9,6 +9,9 @@
 ///     screen, and in a `Column` that is unbounded, which breaks the layout of
 ///     the bar next to it.
 ///   * the theme, which the whole tree reads.
+///   * the tab fade-through: a destination change fades the page out, jumps,
+///     and fades the new page in with a scale up from 92 percent on the
+///     springs Mornye's shell uses (GPL-3.0, see NOTICE).
 library;
 
 import 'package:flutter/widgets.dart';
@@ -16,6 +19,7 @@ import 'package:flutter/widgets.dart';
 import 'audio/audio_sink.dart';
 import 'data/sample_catalogue.dart' as catalogue;
 import 'design/frost.dart';
+import 'design/motion.dart';
 import 'design/theme.dart';
 import 'design/tokens.dart';
 import 'net/lyrics_client.dart';
@@ -73,6 +77,9 @@ class _SoraAppState extends State<SoraApp> {
   @override
   void initState() {
     super.initState();
+    // The saved settings come back before the first frame where possible;
+    // whatever arrives late lands through notifyListeners anyway.
+    _settings.restore();
     // Something to play from the first frame; a provider replaces it.
     _player.load(
       [catalogue.featured, ...catalogue.recentlyPlayed],
@@ -105,21 +112,19 @@ class _SoraAppState extends State<SoraApp> {
       animation: _settings,
       builder: (context, _) {
         final media = MediaQuery.of(context);
-        final colors = SoraColors.forMode(_settings.mode);
+        final colors = SoraColors.forMode(_settings.style, dark: _settings.dark);
 
         return SoraTheme(
           colors: colors,
-          // Some pieces restyle by mode (the Kintsugi icon set), so the mode
-          // rides with the theme itself.
-          mode: _settings.mode,
+          // Pieces restyle by it: the iOS style swaps icons and the nav bar
+          // wholesale, so the mode rides with the theme itself.
+          mode: _settings.style,
+          dark: _settings.dark,
           // Honours the OS setting, as `prefers-reduced-motion` does on the site.
           reducedMotion: media.disableAnimations || _settings.reduceMotion,
           child: FrostQuality(
             // Transparency off (or the user's choice) drops every blur to a tint.
             blurEnabled: !media.highContrast && _settings.frostedGlass,
-            // Liquid glass is the opt-in surface treatment on top of the blur
-            // (lib/design/liquid_glass.dart, from al1h3n/liquid-rust).
-            liquidGlass: _settings.liquidGlass,
             child: Builder(
               builder: (context) {
                 final theme = SoraTheme.of(context);
@@ -146,7 +151,7 @@ class _SoraAppState extends State<SoraApp> {
                         opacity: curved,
                         child: SlideTransition(
                           position: Tween(
-                            begin: const Offset(0, 0.02),
+                            begin: Offset(0, theme.isIos ? 0.03 : 0.02),
                             end: Offset.zero,
                           ).animate(curved),
                           child: child,
@@ -234,8 +239,12 @@ class _Shell extends StatelessWidget {
   }
 }
 
-/// Keeps each tab's scroll position without rebuilding the others.
-class _Screens extends StatelessWidget {
+/// The tab pages, with Mornye's fade-through between destinations: the page
+/// shown fades out on a short accelerating fade, the stack jumps to the new
+/// tab, and the new page fades in while scaling up from 92 percent on the
+/// effects spring. A change mid-flight starts from the opacity it has, so
+/// quick taps never flash a page in from nothing.
+class _Screens extends StatefulWidget {
   const _Screens({
     required this.tab,
     required this.player,
@@ -249,15 +258,92 @@ class _Screens extends StatelessWidget {
   final bool homeFeed;
 
   @override
+  State<_Screens> createState() => _ScreensState();
+}
+
+class _ScreensState extends State<_Screens>
+    with SingleTickerProviderStateMixin {
+  /// 1 = the current page fully in; the exit runs 1 → 0, the entry 0 → 1.
+  late final AnimationController _fade = AnimationController(vsync: this);
+
+  @override
+  void initState() {
+    super.initState();
+    _fade.value = 1;
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(_Screens old) {
+    super.didUpdateWidget(old);
+    if (old.tab != widget.tab) _fadeToTab();
+  }
+
+  void _fadeToTab() {
+    if (SoraTheme.of(context).reducedMotion || _fade.value <= 0.01) {
+      _fade.value = 1;
+      if (mounted && _shown != widget.tab) {
+        setState(() => _shown = widget.tab);
+      }
+      return;
+    }
+    // Fade out on the short accelerating exit Mornye uses, then in on the
+    // effects spring with the scale M3's fade-through carries.
+    _fade
+      ..duration = const Duration(milliseconds: 90)
+      ..animateTo(
+        0,
+        curve: Motion.easeIn,
+      )
+      .whenCompleteOrCancel(() {
+        if (!mounted) return;
+        if (widget.tab != _shown) {
+          setState(() => _shown = widget.tab);
+        }
+        springTo(
+          _fade,
+          1,
+          spec: SoraSprings.effects,
+          reducedMotion: false,
+        );
+      });
+  }
+
+  /// The tab the IndexedStack is showing (not the one it is fading toward).
+  int _shown = 0;
+
+  @override
   Widget build(BuildContext context) {
-    return IndexedStack(
-      index: tab,
-      children: [
-        HomeScreen(player: player, settings: settings, autoFeed: homeFeed),
-        SearchScreen(player: player),
-        LibraryScreen(player: player),
-        SettingsScreen(settings: settings, player: player),
-      ],
+    final theme = SoraTheme.of(context);
+    return AnimatedBuilder(
+      animation: _fade,
+      builder: (context, _) {
+        final t = _fade.value;
+        final scale = 0.92 + 0.08 * t;
+        return Opacity(
+          opacity: t,
+          child: Transform.scale(
+            scale: scale,
+            child: IndexedStack(
+              index: _shown,
+              children: [
+                HomeScreen(
+                    player: widget.player,
+                    settings: widget.settings,
+                    autoFeed: widget.homeFeed),
+                SearchScreen(player: widget.player),
+                LibraryScreen(player: widget.player),
+                SettingsScreen(settings: widget.settings, player: widget.player),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

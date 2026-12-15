@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [flutter-rust-music]
   pull_request:
 
 concurrency:
@@ -21,6 +21,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
+          # The Rust job's own cache, shared with the Android job's by key.
+          prefix-key: sora-rust
       - name: Tests
         working-directory: rust
         run: cargo test --all-features
@@ -35,9 +37,19 @@ jobs:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.27.x'
+          # liquidum (the iOS style's Liquid Glass) needs 3.47+ and Impeller.
+          flutter-version: '3.50.x'
           channel: stable
           cache: true
+      - name: Restore pub cache
+        # The pub cache keyed on the lock file: pub get resolves to nothing
+        # new on a normal PR, which is most of what it costs otherwise.
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('pubspec.yaml') }}
+          restore-keys: pub-${{ runner.os }}-
       - name: Dependencies
         run: flutter pub get
       - name: Analyze
@@ -61,15 +73,45 @@ jobs:
           targets: aarch64-linux-android
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.27.x'
+          # liquidum (the iOS style's Liquid Glass) needs 3.47+ and Impeller.
+          flutter-version: '3.50.x'
           channel: stable
           cache: true
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
+          # The same Rust cache the tests run against: unchanged Rust sources
+          # skip the whole cross-compile.
+          prefix-key: sora-rust
+          key: aarch64-linux-android
+      - name: Restore Gradle cache
+        # Gradle's distribution and dependencies were re-downloaded on every
+        # run; this is the single biggest slice of the old build time.
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Restore pub cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('pubspec.yaml') }}
+          restore-keys: pub-${{ runner.os }}-
       - name: Generate Android shell
         # android/ is generated rather than committed; keeps the repo to source.
         run: flutter create . --platforms=android --project-name sora --org com.sora --no-overwrite
+      - name: Add the INTERNET permission to the generated manifest
+        # flutter create's template carries INTERNET only in the debug and
+        # profile manifests; the release one has it not, and a release APK
+        # without it cannot open one socket — no streaming, no sign-in, no
+        # repositories. Written in here because the shell itself is generated.
+        run: |
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
+            sed -i 's|</manifest>|    <uses-permission android:name="android.permission.INTERNET"/>
+</manifest>|' "$MANIFEST"
+          fi
+          grep -n 'INTERNET' "$MANIFEST"
       - name: Dependencies
         run: flutter pub get
       - name: Build the Rust core for arm64-v8a

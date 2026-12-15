@@ -123,29 +123,35 @@ abstract final class Frost {
   static const scrim = 3.0;
 }
 
-/// Kintsugi: the mended vessel. Lacquer ground, kaolin-bright type, and one
-/// gold seam where the break was. The gold is a mark — a line, a dot at the
-/// joint — never a fill that floods, never a glow. Contrast measured against
-/// all three surfaces (see test/kintsugi_test.dart).
-abstract final class KintsugiPalette {
-  // Lacquer grounds, three depths of the same black.
-  static const lacquer = Color(0xFF171208);
-  static const lacquerRaised = Color(0xFF241D12);
-  static const lacquerSunk = Color(0xFF110B05);
+/// iOS: the second style (Settings > Appearance). Apple's system greys under
+/// Liquid Glass — the glass itself is drawn by liquidum, these are only the
+/// page ground and the type that sits above and below it. The accent is
+/// system blue, used the way iOS uses one: fills, links and the primary
+/// control, never as a wash over large surfaces.
+abstract final class IosPalette {
+  // ── light: the system background ──
+  static const systemBackground = Color(0xFFF2F2F7);
+  static const secondaryBackground = Color(0xFFFFFFFF);
+  static const tertiaryBackground = Color(0xFFE5E5EA);
 
-  // Type: kaolin slip, aged paper, faded gilt.
-  static const kaolin = Color(0xFFF0E8D8);
-  static const kaolinSoft = Color(0xFFD8CBB0);
-  static const agedGilt = Color(0xFFA3927A);
+  static const label = Color(0xFF000000);
+  static const secondaryLabel = Color(0x993C3C43);
+  static const tertiaryLabel = Color(0x4D3C3C43);
 
-  // Fracture hairlines and mended edges.
-  static const fracture = Color(0xFF3A3122);
-  static const mended = Color(0xFF8A7A55);
+  static const separator = Color(0x4C3C3C43);
 
-  // The one mark: kin-gold, one seam.
-  static const gold = Color(0xFFC99A3F);
-  static const brightGold = Color(0xFFE8C268);
-  static const goldWash = Color(0xFF2E2410);
+  // ── the one mark ──
+  static const systemBlue = Color(0xFF007AFF);
+  static const systemBlueDark = Color(0xFF0A84FF);
 
-  static const moss = Color(0xFF9FBF7F);
+  // ── dark: the same greys, inverted by the system ──
+  static const darkBackground = Color(0xFF000000);
+  static const darkSecondaryBackground = Color(0xFF1C1C1E);
+  static const darkTertiaryBackground = Color(0xFF2C2C2E);
+
+  static const darkLabel = Color(0xFFFFFFFF);
+  static const darkSecondaryLabel = Color(0x99EBEBF5);
+  static const darkTertiaryLabel = Color(0x4DEBEBF5);
+
+  static const darkSeparator = Color(0x4C545458);
 }

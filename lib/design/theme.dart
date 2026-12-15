@@ -1,17 +1,22 @@
-/// Both of the site's themes as one semantic token set.
+/// The app's styles as one semantic token set.
 ///
-/// index.css maps primitives to semantics (`--surface`, `--text`, `--accent`)
-/// and the night edition re-points the primitives, so every component follows
-/// without being touched. `SoraTheme` is that indirection: widgets read
-/// semantic roles, never `Palette.paper`.
+/// Two styles are offered (Settings > Appearance): Paper, the drafting-paper
+/// edition with its night face, and iOS, where every surface, bar, button and
+/// sheet is Apple's Liquid Glass drawn by the liquidum package
+/// (lib/design/ios_glass.dart). Widgets read semantic roles — never
+/// `Palette.paper` — so both styles (and each style's light and dark face)
+/// carry through every component without the components being touched.
 library;
 
 import 'package:flutter/widgets.dart';
 
 import 'tokens.dart';
 
-/// Paper (light), the night edition, and Kintsugi (see DESIGN.md).
-enum ThemeMode { light, night, kintsugi }
+/// The two styles. Which one is up rides with the theme; a separate dark
+/// flag selects each style's dark face (Paper's night edition, iOS's dark
+/// greys), so dark mode is a real setting inside both styles rather than a
+/// style of its own.
+enum ThemeMode { paper, ios }
 
 @immutable
 class SoraColors {
@@ -97,27 +102,53 @@ class SoraColors {
     shadowInk: Color(0xFF000000),
   );
 
-  static const kintsugi = SoraColors(
-    surface: KintsugiPalette.lacquer,
-    surfaceRaised: KintsugiPalette.lacquerRaised,
-    surfaceSunk: KintsugiPalette.lacquerSunk,
-    text: KintsugiPalette.kaolin,
-    text2: KintsugiPalette.kaolinSoft,
-    text3: KintsugiPalette.agedGilt,
-    border: KintsugiPalette.fracture,
-    borderStrong: KintsugiPalette.mended,
-    accent: KintsugiPalette.gold,
-    accentText: KintsugiPalette.brightGold,
-    accentWash: KintsugiPalette.goldWash,
-    ok: KintsugiPalette.moss,
-    focus: KintsugiPalette.brightGold,
+  /// The iOS style's light face: the system greys, with Liquid Glass
+  /// (liquidum) floating over them for every raised surface. Glass is
+  /// translucent by design, so `surfaceRaised` is only used where a
+  /// component still wants an opaque fill behind it.
+  static const ios = SoraColors(
+    surface: IosPalette.systemBackground,
+    surfaceRaised: IosPalette.secondaryBackground,
+    surfaceSunk: IosPalette.tertiaryBackground,
+    text: IosPalette.label,
+    text2: IosPalette.secondaryLabel,
+    text3: IosPalette.tertiaryLabel,
+    border: IosPalette.separator,
+    borderStrong: IosPalette.separator,
+    accent: IosPalette.systemBlue,
+    accentText: IosPalette.systemBlue,
+    accentWash: Color(0x1E007AFF),
+    ok: Color(0xFF34C759),
+    focus: IosPalette.systemBlue,
     shadowInk: Color(0xFF000000),
   );
 
-  static SoraColors forMode(ThemeMode mode) => switch (mode) {
-        ThemeMode.light => light,
-        ThemeMode.night => night,
-        ThemeMode.kintsugi => kintsugi,
+  /// The iOS style's dark face: the inverted system greys and system blue.
+  static const iosDark = SoraColors(
+    surface: IosPalette.darkBackground,
+    surfaceRaised: IosPalette.darkSecondaryBackground,
+    surfaceSunk: IosPalette.darkTertiaryBackground,
+    text: IosPalette.darkLabel,
+    text2: IosPalette.darkSecondaryLabel,
+    text3: IosPalette.darkTertiaryLabel,
+    border: IosPalette.darkSeparator,
+    borderStrong: IosPalette.darkSeparator,
+    accent: IosPalette.systemBlueDark,
+    accentText: IosPalette.systemBlueDark,
+    accentWash: Color(0x330A84FF),
+    ok: Color(0xFF30D158),
+    focus: IosPalette.systemBlueDark,
+    shadowInk: Color(0xFF000000),
+  );
+
+  /// The palette for a style and its face. Paper's dark face is the old
+  /// night edition; iOS's dark face is the inverted greys.
+  static SoraColors forMode(ThemeMode mode, {required bool dark}) =>
+      switch ((mode, dark)) {
+        (ThemeMode.paper, false) => light,
+        (ThemeMode.paper, true) => night,
+        (ThemeMode.ios, false) => ios,
+        (ThemeMode.ios, true) => iosDark,
       };
 
   /// Interpolated so a theme change can be animated rather than cut.
@@ -142,9 +173,13 @@ class SoraColors {
 /// The type scale. Sizes are the site's, in logical pixels.
 @immutable
 class SoraTypography {
-  const SoraTypography(this._text);
+  const SoraTypography(this._text, {this.systemFont = false});
 
   final Color _text;
+
+  /// In the iOS style the whole app is the platform's own font, as UIKit's
+  /// is: no family is requested, so the system face is used.
+  final bool systemFont;
 
   static const _display = 'InstrumentSerif';
   static const _sans = 'Geist';
@@ -156,9 +191,16 @@ class SoraTypography {
   static const _sansFallback = ['system-ui', 'Segoe UI', 'Roboto', 'sans-serif'];
   static const _monoFallback = ['SFMono-Regular', 'Menlo', 'Consolas', 'monospace'];
 
+  String? get _sansFamily => systemFont ? null : _sans;
+  List<String> get _sansFamilyFallback => systemFont ? const [] : _sansFallback;
+  String? get _serifFamily => systemFont ? null : _display;
+  List<String> get _serifFamilyFallback => systemFont ? const [] : _serifFallback;
+  String? get _monoFamily => systemFont ? null : _mono;
+  List<String> get _monoFamilyFallback => systemFont ? const [] : _monoFallback;
+
   TextStyle get hero => TextStyle(
-        fontFamily: _display,
-        fontFamilyFallback: _serifFallback,
+        fontFamily: _serifFamily,
+        fontFamilyFallback: _serifFamilyFallback,
         fontSize: 64,
         height: 1.0,
         letterSpacing: -0.02 * 64,
@@ -166,8 +208,8 @@ class SoraTypography {
       );
 
   TextStyle get display => TextStyle(
-        fontFamily: _display,
-        fontFamilyFallback: _serifFallback,
+        fontFamily: _serifFamily,
+        fontFamilyFallback: _serifFamilyFallback,
         fontSize: 48,
         height: 1.04,
         letterSpacing: -0.015 * 48,
@@ -175,56 +217,56 @@ class SoraTypography {
       );
 
   TextStyle get page => TextStyle(
-        fontFamily: _display,
-        fontFamilyFallback: _serifFallback,
+        fontFamily: _serifFamily,
+        fontFamilyFallback: _serifFamilyFallback,
         fontSize: 34,
         height: 1.1,
         color: _text,
       );
 
   TextStyle get title => TextStyle(
-        fontFamily: _display,
-        fontFamilyFallback: _serifFallback,
+        fontFamily: _serifFamily,
+        fontFamilyFallback: _serifFamilyFallback,
         fontSize: 24,
         height: 1.2,
         color: _text,
       );
 
   TextStyle get lede => TextStyle(
-        fontFamily: _sans,
-        fontFamilyFallback: _sansFallback,
+        fontFamily: _sansFamily,
+        fontFamilyFallback: _sansFamilyFallback,
         fontSize: 19,
         height: 1.65,
         color: _text,
       );
 
   TextStyle get lg => TextStyle(
-        fontFamily: _sans,
-        fontFamilyFallback: _sansFallback,
+        fontFamily: _sansFamily,
+        fontFamilyFallback: _sansFamilyFallback,
         fontSize: 16,
         height: 1.5,
         color: _text,
       );
 
   TextStyle get md => TextStyle(
-        fontFamily: _sans,
-        fontFamilyFallback: _sansFallback,
+        fontFamily: _sansFamily,
+        fontFamilyFallback: _sansFamilyFallback,
         fontSize: 14,
         height: 1.55,
         color: _text,
       );
 
   TextStyle get sm => TextStyle(
-        fontFamily: _sans,
-        fontFamilyFallback: _sansFallback,
+        fontFamily: _sansFamily,
+        fontFamilyFallback: _sansFamilyFallback,
         fontSize: 13,
         height: 1.5,
         color: _text,
       );
 
   TextStyle get xs => TextStyle(
-        fontFamily: _sans,
-        fontFamilyFallback: _sansFallback,
+        fontFamily: _sansFamily,
+        fontFamilyFallback: _sansFamilyFallback,
         fontSize: 12,
         height: 1.45,
         color: _text,
@@ -233,8 +275,8 @@ class SoraTypography {
   /// `.kicker` — mono, 0.18em tracking, uppercase. Used sparingly: section
   /// leads and provider labels, not above every heading.
   TextStyle get kicker => TextStyle(
-        fontFamily: _mono,
-        fontFamilyFallback: _monoFallback,
+        fontFamily: _monoFamily,
+        fontFamilyFallback: _monoFamilyFallback,
         fontSize: 10.5,
         height: 1.4,
         letterSpacing: 0.18 * 10.5,
@@ -243,8 +285,8 @@ class SoraTypography {
 
   /// Timecodes and durations. `.tabular` — figures must not jitter per frame.
   TextStyle get mono => TextStyle(
-        fontFamily: _mono,
-        fontFamilyFallback: _monoFallback,
+        fontFamily: _monoFamily,
+        fontFamilyFallback: _monoFamilyFallback,
         fontSize: 12,
         height: 1.45,
         color: _text,
@@ -258,19 +300,28 @@ class SoraTheme extends InheritedWidget {
     super.key,
     required this.colors,
     required this.mode,
+    required this.dark,
     required this.reducedMotion,
     required super.child,
-  }) : type = SoraTypography(colors.text);
+  }) : type = SoraTypography(colors.text, systemFont: mode == ThemeMode.ios);
 
   final SoraColors colors;
   final SoraTypography type;
 
-  /// Which of the three styles is up. Pieces restyle by it — for instance the
-  /// Kintsugi icon family (lib/ui/kintsugi_icons.dart) swaps wholesale.
+  /// Which of the two styles is up. Pieces restyle by it — the iOS style
+  /// swaps every icon to Cupertino's set (lib/design/ios_glass.dart) and the
+  /// nav bar becomes a Liquid Glass tab bar.
   final ThemeMode mode;
+
+  /// The dark face of whichever style is up (Paper's night edition, iOS's
+  /// inverted greys). `colors` is already the resolved face.
+  final bool dark;
 
   /// Mirrors `prefers-reduced-motion`. Every animated widget checks it.
   final bool reducedMotion;
+
+  /// The style that asks for Liquid Glass everywhere.
+  bool get isIos => mode == ThemeMode.ios;
 
   static SoraTheme of(BuildContext context) {
     final t = context.dependOnInheritedWidgetOfExactType<SoraTheme>();
@@ -290,5 +341,6 @@ class SoraTheme extends InheritedWidget {
   bool updateShouldNotify(SoraTheme oldWidget) =>
       oldWidget.colors != colors ||
       oldWidget.mode != mode ||
+      oldWidget.dark != dark ||
       oldWidget.reducedMotion != reducedMotion;
 }

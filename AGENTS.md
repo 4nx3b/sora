@@ -8,18 +8,24 @@ conflicts with a default habit, this file wins.
 
 sora is GPL-3.0-or-later and deliberately carries other people's work:
 
-- **Mornye** (LGPL-3.0-only, zarzet): the extension/plugin system
-  (`rust/src/extensions/`, the repository reader in
-  `lib/net/extension_repo.dart`) and the lyric scroll motions
-  (`lib/mornye/`). Copied or adapted files keep their header comment naming
-  origin and license; the NOTICE file lists them. Never strip those headers,
-  never delete NOTICE, never reword the credits.
-- **liquid-rust** (MIT OR Apache-2.0, al1h3n): the analytic springs and the
-  liquid-glass look (`lib/design/liquid_glass.dart`). Same rule: keep the
-  header, keep NOTICE accurate.
+- **Mornye** (LGPL-3.0-only for the extension crate, zarzet; GPL-3.0 for
+  the app): the extension/plugin system (`rust/src/extensions/`, the
+  repository reader and link resolver in `lib/net/extension_repo.dart`)
+  and the lyric scroll motions (`lib/mornye/`) under LGPL-3.0-only; the
+  springs and tab/player motion (`SoraSprings` in `lib/design/motion.dart`,
+  the fade-through in `lib/app.dart`, the player's spring settle in
+  `lib/ui/player_sheet.dart`) under GPL-3.0. Copied or adapted files keep
+  their header comment naming origin and license; the NOTICE file lists
+  them. Never strip those headers, never delete NOTICE, never reword the
+  credits.
+- **liquidum** (MIT, Mohamed Al-Samarrai, pub.dev/packages/liquidum): draws
+  the iOS style — every glass surface, control, sheet and popover
+  (`lib/design/ios_glass.dart` and the iOS branches of the shared
+  controls). Same rule: keep the header, keep NOTICE accurate.
 - **sora-private** (GPL-3.0, itself a Mochy Music fork): the feature inventory
-  FEATURES.md ports from. Its own credits stay its own; nothing of Mochy's
-  code is copied here.
+  FEATURES.md ports from, and the sign-in-with-Google flow
+  (`lib/net/ytm_auth.dart`, `lib/screens/ytm_signin_screen.dart`) follows.
+  Its own credits stay its own; nothing of Mochy's code is copied here.
 
 Adding a port of someone's work means adding their notice. Renaming or
 rebranding something borrowed does not remove its credit.
@@ -36,7 +42,8 @@ rebranding something borrowed does not remove its credit.
 
 - `cd rust && cargo test` — the Rust core is host-testable with no Flutter or
   Android SDK needed.
-- `flutter pub get && flutter analyze && flutter test` for the Dart half.
+- `flutter pub get && flutter analyze && flutter test` for the Dart half;
+  Flutter 3.47+ (liquidum needs it) — CI pins 3.50.x.
 - CI (`.github/workflows/ci.yml`) runs both plus an arm64-v8a release APK.
   If you pushed, watch the run; if it fails, fix it or say what failed.
 - Never claim a change works that you did not run.

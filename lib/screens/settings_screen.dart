@@ -20,6 +20,7 @@ import '../ui/icons_extra.dart';
 import 'extensions_screen.dart';
 import 'queue_screen.dart';
 import 'session_screens.dart';
+import 'ytm_account_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.settings, required this.player});
@@ -57,52 +58,40 @@ class SettingsScreen extends StatelessWidget {
             children: [
               const SettingRow(
                 label: 'Style',
-                description: 'Paper, the night edition, or Kintsugi: lacquer, '
-                    'kaolin and one gold seam, drawn like a mended vessel.',
+                description: 'Paper, the drafting-paper edition — or iOS, '
+                    'the Liquid Glass of iOS 26 as every bar, sheet, control '
+                    'and icon, exactly as UIKit draws them.',
               ),
               Padding(
                 padding: const EdgeInsets.only(bottom: Space.x3),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: SegmentedChoice<ThemeMode>(
-                    value: settings.mode,
-                    options: const [
-                      (ThemeMode.light, 'Paper'),
-                      (ThemeMode.night, 'Night'),
-                      (ThemeMode.kintsugi, 'Kintsugi'),
-                    ],
-                    onChanged: settings.setMode,
-                    semanticLabel: 'Style',
-                  ),
+                child: SegmentedChoice<ThemeMode>(
+                  value: settings.style,
+                  options: const [
+                    (ThemeMode.paper, 'Paper'),
+                    (ThemeMode.ios, 'iOS'),
+                  ],
+                  onChanged: settings.setStyle,
+                  semanticLabel: 'Style',
                 ),
               ),
               SettingRow(
                 icon: SoraIcons.theme,
-                label: 'Night edition',
-                description: 'The dark half of the same palette.',
+                label: 'Dark mode',
+                description: 'The dark face of whichever style is up.',
                 trailing: SoraSwitch(
-                  value: settings.mode == ThemeMode.night,
-                  onChanged: (_) => settings.toggleTheme(),
-                  semanticLabel: 'Night edition',
+                  value: settings.dark,
+                  onChanged: (_) => settings.toggleDark(),
+                  semanticLabel: 'Dark mode',
                 ),
               ),
               SettingRow(
                 label: 'Frosted glass',
-                description: 'Blurred nav, player and sheets. Off is cheaper to draw.',
+                description: 'Paper style: blurred nav, player and sheets. '
+                    'Off is cheaper to draw.',
                 trailing: SoraSwitch(
                   value: settings.frostedGlass,
                   onChanged: settings.setFrostedGlass,
                   semanticLabel: 'Frosted glass',
-                ),
-              ),
-              SettingRow(
-                label: 'Liquid glass',
-                description: 'Squircle bevel, lit rim and a specular arc over the '
-                    'frost, after al1h3n/liquid-rust.',
-                trailing: SoraSwitch(
-                  value: settings.liquidGlass,
-                  onChanged: settings.setLiquidGlass,
-                  semanticLabel: 'Liquid glass',
                 ),
               ),
               SettingRow(
@@ -215,6 +204,15 @@ class SettingsScreen extends StatelessWidget {
                 description: 'Install and manage Mornye plugins.',
                 onTap: () => Navigator.of(context).push(
                   _route((_) => const ExtensionsScreen()),
+                ),
+              ),
+              SettingRow(
+                icon: SoraIconsExtra.heart,
+                label: 'YouTube Music account',
+                description: 'Sign in with Google for your history, liked '
+                    'songs and playlists — and streams that actually play.',
+                onTap: () => Navigator.of(context).push(
+                  _route((_) => YtmAccountScreen(player: player)),
                 ),
               ),
             ],

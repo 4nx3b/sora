@@ -66,102 +66,48 @@ artwork from poster to full player. Under reduced motion every piece holds its e
 - No Inter/Space Grotesk, no tracked caps eyebrow over every heading, no 01/02/03, no
   bounce or elastic easing, no emoji icons, no hover-lift on everything.
 
-## Third style: Kintsugi (selectable in Settings > Appearance > Style)
+## Second style: iOS (selectable in Settings > Appearance > Style)
 
-**Concept.** The potter's repair: a broken vessel put back together with
-lacquer and a seam of gold. The app is the mended pot — dark lacquer ground,
-kaolin-bright type, and one gold seam that marks what is current. It replaces
-Cymatic entirely; nothing of Cymatic's slate/sand language survives. Paper and
-Night stay; Kintsugi is a full alternative with its own tokens, its own shape
-language and its own icon family, not a recolour.
+Apple's Liquid Glass as the whole app's material, drawn by the liquidum
+package (measured against UIKit; MIT, credited in NOTICE). Choosing the
+style redraws everything — not a tint of Paper:
 
-### Colour (roles)
+- **Surfaces**: every raised pane is a Glass (frosted, refracting, lit rim);
+  sheets are real detented glass sheets (`showGlassSheet`), alerts and
+  popovers are glass over the dimmed screen.
+- **Controls**: UIKit's own switch, segmented control and buttons
+  (`GlassSwitch`, `GlassSegmentedControl`, GlassButton faces) — the lens
+  lifts under the finger, presses swell the glass.
+- **Bars**: the bottom navigation is the floating Liquid Glass tab bar with
+  the sliding lens (`GlassTabBar`); the mini player is a glass capsule.
+- **Icons**: Cupertino's own glyph set, swapped wholesale in `SoraIcon`
+  (`lib/ui/icons.dart`'s `_iosGlyphs`), so even the icons are UIKit's.
+- **Type and colour**: the system font, Apple's system greys and system
+  blue (tokens in `IosPalette`); dark mode is the inverted greys, and the
+  glass follows the face.
+- **Motion**: liquidum's own UIKit springs for every control; page pushes
+  keep the app's fade with a slightly longer travel.
 
-| Role | Value | Note |
-|---|---|---|
-| surface | `#171208` lacquer | the ground |
-| surface raised | `#241d12` ceramic | panels, sheets |
-| surface sunk | `#110b05` well | inputs, wells |
-| text | `#f0e8d8` kaolin | >= 12:1 on every surface |
-| text-2 | `#d8cbb0` aged paper | >= 9:1 |
-| text-3 | `#a3927a` faded gilt | >= 4.5:1, asserted in tests |
-| accent | `#c99a3f` gold | fills and rules: the seam, the playhead, the live mark |
-| accent text | `#e8c268` bright gold | accent as type, >= 4.5:1 |
-| accent wash | `#2e2410` | selected backgrounds |
-| border | `#3a3122` fracture | hairlines |
-| border strong | `#8a7a55` mended | control outlines, >= 3:1 |
-| ok | `#9fbf7f` moss lacquer | status |
+Paper keeps the drafting-paper language untouched: frost tiers, the ink
+offset shadows, the stroke-drawn glyph set, Instrument Serif display faces.
 
-No gradients, no glow, no neon. Gold is used the way kintsugi uses it: one
-seam at the break, never a fill that floods. Contrast targets are asserted in
-`test/kintsugi_test.dart`, not trusted.
+### Not doing (iOS style)
 
-### Shape and elevation
+No third-party "iOS themes"; no mixing — Paper widgets do not leak into the
+iOS style and glass never layers over the Paper frost. When the style is up,
+liquidum's widgets are used as-is with their defaults; the app does not
+re-paint their internals.
 
-- Depth is lacquer: layers of slightly different warmth, hairline fractures
-  instead of borders, and the frost kept (header/sheet/veil tiers). No drop
-  shadows.
-- The current-item mark is the seam: a small gold dot (1.35px radius) set
-  beside the stroke — on the selected row, the playing track, the active node —
-  like lacquer pooled at a joint. Selected items are not flooded with fill.
-- Posters keep 2:3 and sit in a thin fracture frame offset 4px.
-- Radius: panels 14; marks are circles. The squircle corner of the liquid
-  glass carries over when that treatment is on.
+## Two styles, one dark mode
 
-### Type
+Styles are `Paper` and `iOS`; dark mode is a toggle inside either one
+(Paper's dark face is the old night edition; iOS's is the inverted greys).
+There is no night or kintsugi *style* any more — both were removed; a saved
+`night` maps onto Paper + dark mode on the next start.
 
-- Display keeps the serif roles (the app's faces); kickers and timecodes
-  keep the mono. Kintsugi does not bundle fonts, per the pubspec rule.
-- Letter-spacing loosens slightly on the display face (0.01em) — type sits
-  on lacquer, not on paper.
+## Liquid glass (the earlier port) — removed
 
-### Icon family
-
-A second icon set, drawn for this style (lib/ui/kintsugi_icons.dart): glyphs
-as single brush passes — one unbroken gesture per stroke, round caps, weight
-2px vs the drafting set's 1.5, deliberately imperfect geometry (a pause of
-two ragged ticks, a search that is a lidded bowl, a home that is a thrown
-vessel). Each glyph that marks a live state carries the gold seam dot. The
-set swaps wholesale by theme mode (`SoraIcon` consults the theme), so every
-screen in the app restyles without a change of its own. It is not a retrace of
-the drafting set: no glyph shares a path with `icons.dart`. The mainstream
-families (Phosphor, Lucide, Tabler) are geometric grid outlines; this one is
-not, and no glyph in it exists in any of them.
-
-### Motion
-
-- Everything settles the way poured lacquer does: elements arrive by
-  resolving from scattered opacity to rest on the design's ease and ladder
-  (`Motion.*`), never bounce. Press feedback is a seam dot appearing at the
-  touch point within 100ms.
-- The liquid-glass springs (below) drive the sheet open/close in this style:
-  `emerge` opens, `recede` closes — full speed on the first frame, an
-  exponential landing, no overshoot, as iOS surfaces do.
-- Reduced motion: everything holds its end state; the seam dot appears
-  without animating.
-
-### Not doing (Kintsugi)
-
-- No gold gradients, no glow, no metallic sheen on the whole surface.
-- No rounded cards with soft shadows, no emoji or sparkle icons.
-- Not a reskin of Paper: it changes shape language, marks and icons, not
-  only colours.
-
-## Liquid glass (opt-in, all styles)
-
-Settings > Appearance > Liquid glass, off by default. The frost's blur stays;
-on top of it the pane takes the treatment derived from
-al1h3n/liquid-rust (MIT OR Apache-2.0; see NOTICE):
-
-- a squircle clip — continuous corners, Figma 60% smoothing, control points
-  at `0.57858 x radius`;
-- a lit 1px rim that takes its colour from the theme's text;
-- an inner rim shadow along the bottom, where the bevel turns from the light;
-- a specular arc upper-left and a faint counter-arc lower-right.
-
-True lensing (Snell's-law refraction with per-channel dispersion) needs
-liquid-rust's own wgpu renderer and cannot run inside Flutter's rasteriser;
-the module keeps its springs (analytic, Apple duration/bounce terms,
-interruptible, launch-to for surfaces) in Dart, and the module documents the
-boundary honestly. `test/liquid_glass_test.dart` checks the springs against
-the closed form and the squircle's geometry.
+The opt-in liquid-glass treatment ported from al1h3n/liquid-rust
+(`lib/design/liquid_glass.dart`, `FrostQuality.liquidGlass`) is gone. The
+iOS style above is Liquid Glass for real, from a package measured against
+UIKit, and it covers every surface rather than layering on the frost.

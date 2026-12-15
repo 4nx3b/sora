@@ -1,19 +1,22 @@
-/// The bottom navigation: four destinations, frosted, outside the scroll area.
+/// The bottom navigation: four destinations, outside the scroll area.
 ///
-/// The current destination is shown by weight, an accent rule and
-/// `aria-current`'s Flutter equivalent (`Semantics.selected`) — never colour
-/// alone.
+/// Paper keeps the frosted pill, with the current destination shown by
+/// weight, an accent rule and `aria-current`'s Flutter equivalent
+/// (`Semantics.selected`) — never colour alone. In the iOS style the bar is
+/// UIKit's own floating Liquid Glass tab bar (liquidum's `GlassTabBar`):
+/// the lens that lifts under the finger and slides across the tabs, and the
+/// glass that follows the style's light or dark face.
 library;
 
 import 'package:flutter/widgets.dart';
-
-import '../design/motion.dart';
+import 'package:liquidum/liquidum.dart';
 
 import '../design/frost.dart';
+import '../design/motion.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
 import 'icons.dart';
-import 'icons_extra.dart';
+import 'icons_extra.dart' show SoraIconsExtra;
 
 class SoraNavBar extends StatelessWidget {
   const SoraNavBar({super.key, required this.index, required this.onChanged});
@@ -28,9 +31,38 @@ class SoraNavBar extends StatelessWidget {
     (SoraIconsExtra.settings, 'Settings'),
   ];
 
+  void _select(int i) {
+    // Tapping the current tab re-selects it: the app pops that tab's stack.
+    onChanged(i);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = SoraTheme.of(context);
     final gutter = Space.gutter(MediaQuery.sizeOf(context).width);
+
+    if (theme.isIos) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(gutter, 0, gutter, Space.x3),
+        child: GlassTabBar(
+          items: [
+            for (final item in _items)
+              GlassTabItem(
+                // The iOS style's icon set is Cupertino's (lib/ui/icons.dart
+                // swaps glyphs), so the bar's own glyphs are requested
+                // directly here — UIKit's tab symbols, as UIKit wants them.
+                icon: _cupertinoIcon(context, item.$1),
+                label: item.$2,
+              ),
+          ],
+          selectedIndex: index,
+          onSelected: _select,
+          onReselected: (i) => _select(i),
+          brightness: theme.dark ? Brightness.dark : Brightness.light,
+        ),
+      );
+    }
+
     return Padding(
       padding: EdgeInsets.fromLTRB(gutter, 0, gutter, Space.x3),
       child: FrostPane(
@@ -54,6 +86,13 @@ class SoraNavBar extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Widget _cupertinoIcon(BuildContext context, SoraIconData icon) {
+    // The bar tints a plain `Icon` (as UIKit tints a template image), so the
+    // Cupertino glyph is asked for directly rather than drawn by SoraIcon.
+    final glyph = iosGlyphFor(icon) ?? SoraIconsExtra.more;
+    return Icon(glyph, size: 24);
   }
 }
 

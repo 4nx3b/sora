@@ -5,6 +5,7 @@
 library;
 
 import 'package:flutter/widgets.dart';
+import 'package:liquidum/liquidum.dart';
 
 import '../bridge/models.dart';
 import '../data/sample_catalogue.dart' as catalogue;
@@ -75,6 +76,14 @@ Future<void> showAlbumDetail(
 
 Future<void> _show(BuildContext context, WidgetBuilder builder) {
   final theme = SoraTheme.of(context);
+  // iOS style: UIKit's own sheet, with detents and a drag between them.
+  if (theme.isIos) {
+    return showGlassSheet(
+      context: context,
+      detents: const [GlassSheetDetent.medium, GlassSheetDetent.large],
+      builder: (context) => builder(context),
+    );
+  }
   return Navigator.of(context).push(
     PageRouteBuilder<void>(
       opaque: false,
@@ -139,6 +148,11 @@ class _Detail extends StatelessWidget {
     final c = theme.colors;
     final gutter = Space.gutter(MediaQuery.sizeOf(context).width);
 
+    // The iOS style's sheet route carries the glass, the scrim and the
+    // layout; only the content is built here.
+    final sheet = _sheetContent(context, theme, c, gutter);
+    if (theme.isIos) return sheet;
+
     return Stack(
       children: [
         Positioned.fill(
@@ -158,9 +172,23 @@ class _Detail extends StatelessWidget {
             child: FrostPane(
               tier: FrostTier.sheet,
               borderRadius: const BorderRadius.vertical(top: Radii.xl),
-              child: SafeArea(
-                top: false,
-                child: CustomScrollView(
+              child: sheet,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _sheetContent(
+    BuildContext context,
+    SoraTheme theme,
+    SoraColors c,
+    double gutter,
+  ) {
+    return SafeArea(
+      top: false,
+      child: CustomScrollView(
                   shrinkWrap: true,
                   slivers: [
                     SliverToBoxAdapter(
@@ -294,12 +322,7 @@ class _Detail extends StatelessWidget {
                       ),
                   ],
                 ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
+  );
   }
 }
 
