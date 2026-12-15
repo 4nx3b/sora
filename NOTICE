@@ -59,3 +59,21 @@ GPL-3.0-or-later); the combined work remains GPL-3.0-or-later. The glyphs
 are tree-shakable vectors, so the app ships exactly the symbols it draws —
 the earlier CupertinoIcons mapping drew nothing at all, because the icon
 font it pointed at was never bundled.
+
+The bundled typefaces (Settings > Appearance > Font; the design's own pairing
+that lib/design/theme.dart always named):
+
+  Instrument Serif
+  Copyright 2024 Rodrigo Saumier / A FOUNDRY
+  SPDX-License-Identifier: OFL-1.1
+  https://github.com/google/fonts/tree/main/ofl/instrumentserif
+
+  Geist and Geist Mono
+  Copyright 2020-2024 Vercel, Inc.
+  SPDX-License-Identifier: OFL-1.1
+  https://github.com/google/fonts/tree/main/ofl/geist
+
+Taken from Google Fonts' repositories and redistributed under the SIL Open
+Font License 1.1; the combined work remains GPL-3.0-or-later. Until they
+were committed, the theme fell back to the system faces — the design always
+drew with these families, the files just were not redistributed.
