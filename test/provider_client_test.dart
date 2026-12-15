@@ -2,6 +2,8 @@
 /// hands the body back. Every failure is null so the UI can fall back.
 library;
 
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -200,7 +202,10 @@ void _homeFeedTests() {
       core: _FakeCore(),
       client: MockClient((req) async {
         sent = req.url;
-        return http.Response(_feedBody, 200);
+        // utf-8 bytes: the body carries bullets, and a plain
+        // http.Response(string) would encode it as latin1 and throw.
+        return http.Response.bytes(utf8.encode(_feedBody), 200,
+            headers: const {'content-type': 'application/json; charset=utf-8'});
       }),
     );
     final sections = await client.homeFeed();

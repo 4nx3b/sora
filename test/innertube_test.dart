@@ -152,7 +152,7 @@ void main() {
     "shortBylineText": {"runs": [{"text": "R"}]}, "lengthText": {"runs": [{"text": "4:00"}]},
     "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [{"url": "https://img/r1"}]}}}
   }}
-]}}}
+]}}}}
 ''';
     final withSeedDropped = parseRadio(body, seedId: 'seed');
     expect(withSeedDropped, hasLength(1));

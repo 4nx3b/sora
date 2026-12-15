@@ -37,22 +37,31 @@ void main() {
       }
     });
 
-    test('bounce rings, negative bounce does not', () {
+    test('bounce rings past its target, negative bounce does not', () {
+      // Driven toward a target: a bouncy spring overshoots it (liquid-rust
+      // measures the same thing on Animated).
       const bouncy = LiquidSpring(0.5, 0.3);
-      var maxOver = 0.0;
-      for (var t = 0.05; t <= 1.2; t += 0.05) {
-        final (x, _) = bouncy.solve(1, 0, t);
-        if (x > 1) maxOver = x;
+      final b = LiquidAnimated(0, bouncy);
+      b.animateTo(1, bouncy);
+      var peak = 0.0;
+      for (var i = 0; i < 120; i++) {
+        b.step(1 / 120);
+        if (b.value > peak) peak = b.value;
       }
-      expect(maxOver, greaterThan(0), reason: 'bounce 0.3 should overshoot');
+      expect(peak, greaterThan(1.02), reason: 'bounce 0.3 should overshoot');
 
+      // An over-damped one approaches from the same side, never crossing
+      // past the target nor dipping under its start.
       const flat = LiquidSpring(0.5, -0.5);
+      final a = LiquidAnimated(0, flat);
+      a.animateTo(1, flat);
       var crossed = false;
-      for (var t = 0.05; t <= 1.2; t += 0.05) {
-        final (x, _) = flat.solve(1, 0, t);
-        if (x < 0) crossed = true;
+      for (var i = 0; i < 240; i++) {
+        a.step(1 / 120);
+        if (a.value > 1 + 1e-6 || a.value < -1e-6) crossed = true;
       }
-      expect(crossed, isFalse, reason: 'negative bounce must not cross zero');
+      expect(crossed, isFalse,
+          reason: 'negative bounce must neither overshoot nor dip');
     });
 
     test('velocity is consistent across frame sizes', () {
@@ -74,8 +83,9 @@ void main() {
     test('settles at its target within its duration scale', () {
       final a = LiquidAnimated(0, LiquidSpring.smooth);
       a.animateTo(1, LiquidSpring.smooth);
+      // Loop while the spring still reports motion, capped at 4 s of frames.
       var steps = 0;
-      while (!a.step(1 / 60) && steps < 240) {
+      while (a.step(1 / 60) && steps < 240) {
         steps++;
       }
       expect(a.value, closeTo(1, 1e-3));
